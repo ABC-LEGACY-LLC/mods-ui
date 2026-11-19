@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Debug Overlay — AI-friendly UI inspector",
-  "version": "3.8.202",
+  "version": "3.8.203",
   "description": "Pluggable, screenshot-friendly UI debug overlay. Power switch plus independent tools (measure, grid, contrast). Pin elements, read exact values off the screenshot, copy a structured report for an AI chat.",
   "content_scripts": [
     {
@@ -44,6 +44,7 @@
   },
   "permissions": [
     "sidePanel",
-    "activeTab"
+    "activeTab",
+    "storage"
   ]
 }

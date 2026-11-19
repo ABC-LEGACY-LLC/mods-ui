@@ -1,4 +1,4 @@
-/* Debug Overlay v3.8.202 — the extension gate */
+/* Debug Overlay v3.8.203 — the extension gate */
 
 /*
 HOW TO USE
@@ -502,7 +502,7 @@ HOW TO USE
     // manifest that ships it, and an overlay that cannot say which version it
     // is makes a stale install look exactly like a current one — which is the
     // failure this project has already had once, from the other end.
-    VERSION: "3.8.202",
+    VERSION: "3.8.203",
     // Substituted like VERSION, from release.json: the MANIFEST the extension
     // publishes, which is the one file that moves with every release. It was
     // the userscript's meta header until that gate was withdrawn — and that
@@ -550,6 +550,11 @@ HOW TO USE
        the bar IN the picture, and the side panel is not in the picture. */
     WEBPANEL_KEY: "__debug_overlay_webpanel",
     PINS_KEY: "__debug_overlay_pins",
+    /* How many steps an element's address takes before anyone asks whether
+       it is enough. Three is the shape a reader knows (`#app > ul > li`);
+       past it, U.selectorOf climbs only while the address still names more
+       than the one element it was written for. */
+    SELECTOR_DEPTH: 3,
     TOOLS_KEY: "__debug_overlay_tools",
     SETTINGS_KEY: "__debug_overlay_settings",
     // Which tool ids this install has already met. Without it a saved armed
@@ -1292,28 +1297,92 @@ HOW TO USE
      * a colon is not legal in one unescaped, so nobody typed it.
      */
     stableId: (id) => /^[A-Za-z][\w-]*$/.test(id),
+    /**
+     * A name, written so a selector parser reads it back as exactly that
+     * name: the CSSOM's serialize-an-identifier. It is here rather than
+     * CSS.escape because jsdom has none, and an address must not depend on
+     * where it was written. Utility CSS made the unescaped form the COMMON
+     * case. `w-1/2`, `md:flex` and `hover:bg-blue-500` are each one class to
+     * the page and an invalid selector raw, so a pin kept on one could not be
+     * found again after the reload, and Ctrl+C handed DevTools a selector it
+     * refused.
+     */
+    ident(name) {
+      const s = String(name);
+      let out = "";
+      for (let i = 0; i < s.length; i++) {
+        const c = s.charCodeAt(i);
+        const digit = c >= 48 && c <= 57;
+        if (c === 0) out += "�";
+        else if (c <= 31 || c === 127 || digit && (i === 0 || i === 1 && s.charCodeAt(0) === 45))
+          out += `\\${c.toString(16)} `;
+        else if (i === 0 && c === 45 && s.length === 1) out += "\\-";
+        else if (c >= 128 || digit || c === 45 || c === 95 || c >= 65 && c <= 90 || c >= 97 && c <= 122) out += s[i];
+        else out += "\\" + s[i];
+      }
+      return out;
+    },
+    /**
+     * One element's own step in an address. It is the element's id when a
+     * person chose it (`useId` is how selectorOf refuses an id the page gave
+     * twice). Otherwise it is the tag, two of the classes, and, when the tag
+     * repeats among the element's siblings, which one it is. That last part
+     * makes a step name exactly ONE child of its parent, whatever the classes
+     * say. Whether the whole chain names one element anywhere else is
+     * selectorOf's question; a list row that shows only the leaf asks this
+     * and pays for no lookup.
+     */
+    partOf(e, useId = !!(e.id && U.stableId(e.id))) {
+      if (useId) return "#" + e.id;
+      let s = U.ident(e.localName);
+      if (e.id && U.stableId(e.id)) s += "#" + e.id;
+      const cls = [...e.classList].filter((c) => !c.startsWith("debug-overlay-")).slice(0, 2);
+      if (cls.length) s += "." + cls.map((c) => U.ident(c)).join(".");
+      if (e.parentElement) {
+        let idx = 1, more = false;
+        for (let x = e.previousElementSibling; x; x = x.previousElementSibling)
+          if (x.tagName === e.tagName) idx++;
+        for (let x = e.nextElementSibling; x && !more; x = x.nextElementSibling)
+          if (x.tagName === e.tagName) more = true;
+        if (idx > 1 || more) s += `:nth-of-type(${idx})`;
+      }
+      return s;
+    },
+    /**
+     * An ADDRESS: a selector that finds this element and no other.
+     *
+     * Every caller hands it to something that will LOOK IT UP: the reload
+     * that restores a pin, a report pasted into DevTools, an AI that pins by
+     * it. The old three-step chain did not promise that. Two rows of the
+     * same markup gave both buttons one address, and a pin kept on the second
+     * came back on the first, silently. So the address is checked, not
+     * assumed:
+     *   · an id anchors the walk only if the page gave it ONCE. dupid exists
+     *     because pages do not always do that;
+     *   · each step names one child of its parent (partOf), so a chain that
+     *     the document matches once names exactly this element;
+     *   · past CONFIG.SELECTOR_DEPTH it climbs only while the chain still
+     *     matches more than one element. At the root it matches one by
+     *     construction.
+     * Below the depth the only lookups are by id, the cheapest a document
+     * has. Past it, there is one lookup per step.
+     */
     selectorOf(el2) {
-      const part = (e2) => {
-        if (e2.id && U.stableId(e2.id)) return "#" + e2.id;
-        let s = e2.tagName.toLowerCase();
-        const cls = [...e2.classList].filter((c) => !c.startsWith("debug-overlay-")).slice(0, 2);
-        if (cls.length) s += "." + cls.join(".");
-        if (e2.parentElement) {
-          let idx = 1, more = false;
-          for (let x = e2.previousElementSibling; x; x = x.previousElementSibling)
-            if (x.tagName === e2.tagName) idx++;
-          for (let x = e2.nextElementSibling; x && !more; x = x.nextElementSibling)
-            if (x.tagName === e2.tagName) more = true;
-          if (idx > 1 || more) s += `:nth-of-type(${idx})`;
+      const root2 = el2.getRootNode ? el2.getRootNode() : null;
+      const scope2 = root2 && root2.querySelectorAll ? root2 : el2.ownerDocument;
+      const one = (sel) => {
+        try {
+          return scope2.querySelectorAll(sel).length === 1;
+        } catch {
+          return false;
         }
-        return s;
       };
       const chain = [];
-      let e = el2;
-      while (e && e.tagName && chain.length < 3) {
-        chain.unshift(part(e));
-        if (e.id && U.stableId(e.id)) break;
-        e = e.parentElement;
+      for (let e = el2; e && e.nodeType === 1; e = e.parentElement) {
+        const id = !!(e.id && U.stableId(e.id)) && one("#" + e.id);
+        chain.unshift(U.partOf(e, id));
+        if (id) break;
+        if (chain.length >= CONFIG.SELECTOR_DEPTH && one(chain.join(" > "))) break;
       }
       return chain.join(" > ");
     },
@@ -7105,8 +7174,10 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
         tag: (g.verdict === "review" ? "review" : g.severity) + (g.n > 1 ? ` ×${g.n}` : ""),
         label: g.message,
         // the leaf, not the whole path: a row has to be scannable, and the
-        // full ancestor chain is in the copied report where there is room
-        detail: U.selectorOf(g.el).split(" > ").pop(),
+        // full ancestor chain is in the copied report where there is room.
+        // Asked of partOf: the whole address is checked by lookups, and a row
+        // that shows one step should not pay for them on every redraw
+        detail: U.partOf(g.el),
         accent: g.verdict === "review" ? "review" : g.severity,
         el: g.el
       }));
@@ -7128,10 +7199,12 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
       if (Controller.toolOf(view)) return "This one has nothing to configure.";
       if (view === "settings") return "No tool has anything to configure.";
       if (view !== "findings") {
+        const gone = Controller._lost ? `${Controller._lost} pin${Controller._lost === 1 ? "" : "s"} did not survive the reload. ` : "";
         const keeper = Tools.withHook("keeps", false)[0];
         if (keeper && !Tools.withHook("keeps", true).length)
-          return `Nothing keeps selections — clicks choose one element at a time. Arm ${keeper.title.split(/[—·]/)[0].trim()} to keep them as pins.`;
-        return "No pins yet — click to inspect, Shift+click to measure.";
+          return gone + `Nothing keeps selections — clicks choose one element at a time. Arm ${keeper.title.split(/[—·]/)[0].trim()} to keep them as pins.`;
+        const how = "click to inspect, Shift+click to measure.";
+        return gone ? `${gone}Nothing is pinned now — ${how}` : `No pins yet — ${how}`;
       }
       const s = State.sweep;
       if (!s) return "Press ⌕ to audit the page.";
@@ -7220,13 +7293,17 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
       } catch {
       }
       if (!saved) return;
+      const only = (sel) => {
+        try {
+          const all = document.querySelectorAll(sel);
+          return all.length === 1 ? all[0] : null;
+        } catch {
+          return null;
+        }
+      };
       const seen = /* @__PURE__ */ new Set();
       for (const p of saved.pins || []) {
-        let el2 = null;
-        try {
-          el2 = document.querySelector(p.s);
-        } catch {
-        }
+        const el2 = only(p.s);
         if (!el2 || seen.has(el2)) {
           Controller._lost++;
           continue;
@@ -7235,11 +7312,8 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
         State.pins.push({ el: el2, id: p.id, kind: p.kind });
       }
       if (saved.cur) {
-        try {
-          const el2 = document.querySelector(saved.cur);
-          if (el2 && !seen.has(el2)) State.current = el2;
-        } catch {
-        }
+        const el2 = only(saved.cur);
+        if (el2 && !seen.has(el2)) State.current = el2;
       }
       Render.schedule();
       Controller.refreshList();

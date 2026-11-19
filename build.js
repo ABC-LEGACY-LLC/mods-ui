@@ -201,7 +201,16 @@ function build(kind) {
        capability without the standing claim. The capture itself is gated
        again in the tool — off by default, only on an explicit copy, one pixel
        read and the image dropped in the same breath. */
-    permissions: ['sidePanel', 'activeTab'],
+    /* storage: the ONE store a content script has that follows the
+       extension rather than the site (Store, in core/state.js). It was never
+       asked for. Store moved onto chrome.storage.local, but the suite mocked
+       that API whatever this list said, and in Chrome the API is simply
+       ABSENT without the permission. So every install fell back to the
+       PAGE's own localStorage: settings went back to being per site, and the
+       pins sat where the site could read them and a logout's clear() could
+       erase them. Chrome shows no warning for this permission, so asking for
+       it costs the user nothing. */
+    permissions: ['sidePanel', 'activeTab', 'storage'],
   }, null, 2) + '\n');
   /* THE WORKER, IN TWO HALVES. The side-panel line is what every build needs;
      the fetch door exists only to carry update checks past a page's CSP, and

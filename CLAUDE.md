@@ -32,8 +32,11 @@ non-zero.
 mean it.
 
 ## Looking at a change before shipping it
-`npm run dev` serves `development/index.html` with the built bundle and rebuilds on
-An installed extension is production — it only ever sees pushed,
+`npm run dev` serves `development/index.html` with the extension's own bundle
+(`dist/browser-extension/content.js`), rebuilds on save and reloads the page.
+It loaded the frozen v3.8.174 userscript until v3.8.202, so every "look before
+shipping" back then was a look at old code; `test.js` now pins both the tag and
+the watched file. An installed extension is production — it only ever sees pushed,
 version-bumped builds — so use the dev page for anything visual.
 
 The page carries deliberate fodder for every tool: off-grid padding and gaps,
@@ -423,6 +426,14 @@ so an upgrade never resets somebody. Do not call `localStorage` directly again,
 and keep the non-ext paths synchronous: the suite, map.js and compare.js all
 read the DOM in the same breath as eval. `GM_*` was the first backend of the
 three and went with the userscript gate.
+
+**`chrome.storage` exists only if the manifest asks for `storage`.** Until
+v3.8.202 it did not ask. Chrome then simply omits the API, so every install
+quietly used the fallback: the PAGE's `localStorage`, which is per site again,
+readable by the site, and erased by a logout's `clear()`. The suite missed it
+because its mock handed out `chrome.storage` whatever the manifest said. The
+mock now reads the shipped manifest, so a mock cannot grant what Chrome would
+not. Hold every future API mock to the same rule.
 
 That gate ran in the manager's sandbox, where `window` was a wrapper around the
 page's. Two consequences outlived it, both handled in `banner.js`, both silent
@@ -876,14 +887,14 @@ port. There is no relay with a routing table, so there is nothing for one
 session to leak into another through. The AI gets the overlay's API and
 nothing else: no screenshots, no DOM, no other tabs.
 
-**Memory, not storage.** The manifest grants no `storage`, so the worker's
+**Memory, not storage.** The worker keeps its session in memory, so the
 session dies with the worker. The side panel remembers the address, the
 token and the wish to be connected, and re-asks when it finds the worker has
 forgotten — the reason the panel stays open during a session. The server's
 application-level pings every 20 s keep the worker alive (Chrome 116+ resets
 the idle clock on socket traffic). `chrome.storage.session` would be the
-right home, and needs the `storage` permission — a manifest change, so the
-owner's call.
+right home. The `storage` permission it needs is granted now, because Store
+needed it, but the worker's session has NOT been moved onto it yet.
 
 **The worker half is a real file** (`browser-extension-source/remote/
 sw-remote.js`), appended by `build.js` to BOTH `sw.js` variants. It needs no

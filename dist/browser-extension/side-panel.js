@@ -134,7 +134,7 @@
   };
 
   // browser-extension-source/side-panel/side-panel.js
-  var VERSION = "3.8.202";
+  var VERSION = "3.8.203";
   var $ = (s) => document.querySelector(s);
   var body = document.body;
   var IC = {

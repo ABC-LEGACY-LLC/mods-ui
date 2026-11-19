@@ -58,6 +58,11 @@
        the bar IN the picture, and the side panel is not in the picture. */
     WEBPANEL_KEY: '__debug_overlay_webpanel',
     PINS_KEY: '__debug_overlay_pins',
+    /* How many steps an element's address takes before anyone asks whether
+       it is enough. Three is the shape a reader knows (`#app > ul > li`);
+       past it, U.selectorOf climbs only while the address still names more
+       than the one element it was written for. */
+    SELECTOR_DEPTH: 3,
     TOOLS_KEY: '__debug_overlay_tools',
     SETTINGS_KEY: '__debug_overlay_settings',
     // Which tool ids this install has already met. Without it a saved armed

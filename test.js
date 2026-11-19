@@ -456,6 +456,13 @@ console.log('\nONE GATE, AND ONE THAT IS FROZEN');
     /debug-overlay-capture/.test(store['sw.js'].toString()) &&
     /debug-overlay-capture/.test(side['sw.js'].toString()),
     'a build that cannot answer the capture message has the feature switched off by accident');
+  {
+    const perms = (m) => JSON.parse(m.toString()).permissions || [];
+    ok('both channels ask for storage — the one store that follows the extension, not the site',
+      perms(store['manifest.json']).includes('storage') &&
+      perms(side['manifest.json']).includes('storage'),
+      JSON.stringify({ store: perms(store['manifest.json']), sideload: perms(side['manifest.json']) }));
+  }
   /* THE GRANT COMES FROM THE CLICK, and only if the click reaches us.
      `openPanelOnActionClick` lets Chrome handle it, so action.onClicked never
      fires, the extension is never invoked, and activeTab is never granted —
@@ -559,6 +566,23 @@ console.log('\nONE GATE, AND ONE THAT IS FROZEN');
   ok('…and it is frozen at the build that says goodbye',
     /@version\s+3\.8\.174\b/.test(frozenMeta),
     'the farewell build is not what the withdrawn gate serves');
+  /* Frozen means frozen for the installs that poll it, and for NOTHING
+     else. The dev page kept loading it, so every look at a change "before
+     shipping it" was a look at v3.8.174. The rebuild-and-reload loop watched
+     the same file, whose mtime never moves, so no rebuild ever reloaded the
+     page either. */
+  {
+    const devHtml = fs.readFileSync(path.join(__dirname, 'development', 'index.html'), 'utf8');
+    const devServe = fs.readFileSync(path.join(__dirname, 'development', 'serve.js'), 'utf8');
+    ok('the dev page loads the bundle the build writes, not the frozen userscript',
+      devHtml.includes('<script src="/dist/browser-extension/content.js"></script>') &&
+      !devHtml.includes('debug-overlay.user.js'),
+      (devHtml.match(/<script src="[^"]*"/g) || []).join(' ') || '(no script tag)');
+    ok('…and reloads when THAT bundle is rebuilt',
+      devServe.includes("path.join(ROOT, 'dist', 'browser-extension', 'content.js')") &&
+      !devServe.includes('debug-overlay.user.js'),
+      (devServe.match(/const BUNDLE = [^\n]*/) || ['(no BUNDLE)'])[0]);
+  }
   ok('the content script says which version it is',
     content.includes(`Debug Overlay v${cfgNow.version}`), content.slice(0, 60));
   ok("the worker's fetch door is pinned to the repo host",
@@ -1629,19 +1653,31 @@ console.log('\nONE STORAGE, TWO GATES');
  */
 let storageChecked = false;
 {
+  /* THE MOCK GRANTS WHAT THE MANIFEST GRANTS. It used to give every window a
+     chrome.storage whatever the manifest said. This block therefore passed,
+     ever since Store moved onto that API, against a build that never asked
+     for `storage`. In Chrome the API is ABSENT without the permission, so
+     every real install was quietly on the per-site fallback this block
+     exists to rule out. Read off the shipped manifest, so dropping the
+     permission again fails the stages below by name. */
+  const granted = (JSON.parse(fs.readFileSync(path.join(__dirname, 'dist',
+    'browser-extension', 'manifest.json'), 'utf8')).permissions || []).includes('storage');
+  ok('the manifest grants the storage the Store is written against', granted,
+    'without `storage` Chrome gives a content script no chrome.storage at all — ' +
+    'every setting falls back to the PAGE\'s localStorage, per site and erasable by it');
   const mkExtWin = (bag, url) => {
     const dom = new JSDOM('<!doctype html><html><body><div id="a">x</div></body></html>',
       { url, pretendToBeVisual: true, runScripts: 'outside-only',
         virtualConsole: new VirtualConsole() });
     const w = dom.window;
-    w.chrome = { runtime: {}, storage: {
+    w.chrome = { runtime: {}, ...(granted ? { storage: {
       local: {
         get: (q, cb) => cb(Object.assign({}, bag)),
         set: (obj, cb) => { Object.assign(bag, obj); if (cb) cb(); },
         remove: (k, cb) => { delete bag[k]; if (cb) cb(); },
       },
       onChanged: { addListener() {} },
-    } };
+    } } : {}) };
     w.eval(source);
     return { dom, w, bar: () => w.document.getElementById('__debug-overlay-bar') };
   };
@@ -2319,8 +2355,15 @@ console.log('\nPAGE RULES');
   ok('a generated id is not used as an address',
     !/^ {4}#base-ui/m.test(dcopy || ''),
     ((/^ {4}#base-ui.*/m.exec(dcopy || '') || [])[0]) || '');
-  ok('and an id a person chose still is', /^ {4}#email$/m.test(dcopy || ''),
-    'the best address there is was thrown away with the generated ones');
+  /* …and it is kept even where the page gave it twice, as a QUALIFIER of the
+     step. This assertion used to expect the bare `#email`, but on this page
+     that names three elements: an address that finds the wrong one two times
+     in three, which is the failure U.selectorOf now checks for. */
+  const emailAddr = ((/^ {4}(\S.*#email)$/m.exec(dcopy || '') || [])[1]) || '';
+  ok('and an id a person chose still is — qualifying its step where the page repeated it',
+    /[a-z]#email$/.test(emailAddr) && wd.document.querySelectorAll(emailAddr).length === 1,
+    emailAddr ? `${emailAddr} matches ${wd.document.querySelectorAll(emailAddr).length}`
+              : 'the best address there is was thrown away with the generated ones');
   dup.window.close();
 }
 
@@ -5363,6 +5406,106 @@ console.log('\nTHE SESSION SURVIVES THE REFRESH');
     /## performance/.test(rep6 || '') && /no blocks over the threshold/.test(rep6 || ''),
     (rep6 || '').match(/## performance[^\n]*/)?.[0] || 'no performance section after reload');
   w6.close();
+}
+
+console.log('\nAN ADDRESS NAMES ONE ELEMENT');
+/**
+ * A pin survives the reload by selector, so the selector is an ADDRESS:
+ * looked up again, it has to find this element and no other, or count the
+ * pin as lost. There were three ways it did neither, and each is a fixture
+ * here: utility classes that are not valid selectors unescaped; two rows of
+ * identical markup, whose three-step chains came out equal; and an id the
+ * page gave twice. This is also the foundation a saved mod stands on: an
+ * address that lands on the wrong element is the one failure that cannot
+ * announce itself.
+ */
+{
+  const opts = { url: 'https://example.test/rows', pretendToBeVisual: true,
+                 runScripts: 'outside-only', virtualConsole: new VirtualConsole() };
+  const PINS = '__debug_overlay_pins:https://example.test/rows';
+  const load = (html, carried = {}) => {
+    const w = new JSDOM(`<!doctype html><html><body>${html}</body></html>`, opts).window;
+    for (const [k, v] of Object.entries(carried)) w.localStorage.setItem(k, v);
+    w.localStorage.setItem('__debug_overlay_seen', JSON.stringify(idsOnDisk));
+    w.eval(source);
+    return w;
+  };
+  const storageOf = (w) => {
+    const out = {};
+    for (let i = 0; i < w.localStorage.length; i++) {
+      const k = w.localStorage.key(i);
+      out[k] = w.localStorage.getItem(k);
+    }
+    return out;
+  };
+  // which elements the pins list names after a load, by their text, which is
+  // what a person would look for on the page
+  const pinned = (w) => {
+    w.document.querySelector('#__debug-overlay-bar [data-c]')
+      .dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    const empty = w.document.querySelector('#__debug-overlay-list .debug-overlay-empty');
+    return {
+      labels: [...w.document.querySelectorAll('#__debug-overlay-list .debug-overlay-row .debug-overlay-lbl')]
+        .map((x) => x.textContent),
+      empty: empty ? empty.textContent : '',
+    };
+  };
+  /* pin what `pick` chooses, reload the SAME markup, and report the address
+     it was saved under and what the pin came back on */
+  const roundTrip = (html, pick) => {
+    const w1 = load(html);
+    w1.dispatchEvent(new w1.KeyboardEvent('keydown', { ...hot, bubbles: true }));
+    const el = pick(w1.document);
+    w1.document.elementFromPoint = () => el;
+    el.dispatchEvent(new w1.MouseEvent('click', { bubbles: true, clientX: 5, clientY: 5 }));
+    let saved = {};
+    try { saved = JSON.parse(w1.localStorage.getItem(PINS) || '{}'); } catch {}
+    const carried = storageOf(w1);
+    w1.close();
+    const w2 = load(html, carried);
+    const back = pinned(w2);
+    w2.close();
+    return { sel: ((saved.pins || [])[0] || {}).s || '(nothing saved)', ...back };
+  };
+  const said = (r) => `${r.sel} → ${r.labels.join(', ') || '(lost)'}`;
+
+  const twins = '<section><div><span><button class="btn">A</button></span></div></section>' +
+                '<section><div><span><button class="btn">B</button></span></div></section>';
+  const t = roundTrip(twins, (d) => d.querySelectorAll('button')[1]);
+  ok('two rows of the same markup get two addresses — a pin on B comes back on B, not A',
+    t.labels.length === 1 && t.labels[0] === 'B', said(t));
+
+  const util = '<main><div class="w-1/2 md:flex">' +
+               '<button class="hover:bg-blue-500 p-0.5">Go</button></div></main>';
+  const u = roundTrip(util, (d) => d.querySelector('button'));
+  ok('utility classes are escaped, so a pin on one survives the reload',
+    u.labels.length === 1 && u.labels[0] === 'Go', said(u));
+  ok('…and the address is still the readable one, escaped rather than replaced',
+    /button\.hover\\:bg-blue-500\.p-0\\\.5$/.test(u.sel), u.sel);
+
+  const dup = '<div id="x">first</div><div id="x">second</div>';
+  const dd = roundTrip(dup, (d) => d.querySelectorAll('div')[1]);
+  ok('an id the page gave twice anchors nothing — the pin comes back on the second, not the first',
+    dd.labels.length === 1 && dd.labels[0] === 'second', said(dd));
+
+  /* An address saved by a build that did not check it, or one the page has
+     since outgrown, can match more than one element. Restoring it onto the
+     first match is the silent failure; dropping it and counting the loss is
+     the honest one. */
+  const w = load(twins, {
+    '__debug_overlay_on:https://example.test': '1',
+    [PINS]: JSON.stringify({ pins: [{ s: 'div > span > button.btn', id: 1, kind: 'note' }], cur: null }),
+  });
+  const amb = pinned(w);
+  ok('an address that matches two elements restores onto neither — and says so',
+    amb.labels.length === 0 && /^1 pin did not survive the reload\./.test(amb.empty),
+    `${amb.labels.join(', ') || '(no pins)'} · ${amb.empty || '(no empty text)'}`);
+  /* The loss used to be counted only in the Pins title, and the title is
+     drawn over a body. When EVERY pin was lost the view said "No pins yet",
+     which reads as a reset, not a loss. */
+  ok('…even when it was the only pin, and the list has no title to carry the count',
+    !/No pins yet/.test(amb.empty), amb.empty);
+  w.close();
 }
 
 console.log('\nPERF MONITOR');

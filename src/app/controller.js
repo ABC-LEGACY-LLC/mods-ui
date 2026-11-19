@@ -216,8 +216,10 @@ import { Render } from '../ui/renderer.js';
         tag: (g.verdict === 'review' ? 'review' : g.severity) + (g.n > 1 ? ` ×${g.n}` : ''),
         label: g.message,
         // the leaf, not the whole path: a row has to be scannable, and the
-        // full ancestor chain is in the copied report where there is room
-        detail: U.selectorOf(g.el).split(' > ').pop(),
+        // full ancestor chain is in the copied report where there is room.
+        // Asked of partOf: the whole address is checked by lookups, and a row
+        // that shows one step should not pay for them on every redraw
+        detail: U.partOf(g.el),
         accent: g.verdict === 'review' ? 'review' : g.severity,
         el: g.el,
       }));
@@ -251,11 +253,18 @@ import { Render } from '../ui/renderer.js';
            tool, clicked, and read this promise over a page where nothing
            could ever arrive. A capability question, and the keeper words the
            answer itself — no id, so tomorrow's keeper needs no edit here. */
+        /* The loss is counted in the Pins TITLE, and the title only exists
+           over a body. So when EVERY pin was lost, the one page that most
+           needed the sentence showed "No pins yet" instead, which reads as a
+           reset rather than as a loss. */
+        const gone = Controller._lost
+          ? `${Controller._lost} pin${Controller._lost === 1 ? '' : 's'} did not survive the reload. ` : '';
         const keeper = Tools.withHook('keeps', false)[0];
         if (keeper && !Tools.withHook('keeps', true).length)
-          return 'Nothing keeps selections — clicks choose one element at a time. ' +
+          return gone + 'Nothing keeps selections — clicks choose one element at a time. ' +
                  `Arm ${keeper.title.split(/[—·]/)[0].trim()} to keep them as pins.`;
-        return 'No pins yet — click to inspect, Shift+click to measure.';
+        const how = 'click to inspect, Shift+click to measure.';
+        return gone ? `${gone}Nothing is pinned now — ${how}` : `No pins yet — ${how}`;
       }
       const s = State.sweep;
       if (!s) return 'Press ⌕ to audit the page.';
@@ -363,19 +372,29 @@ import { Render } from '../ui/renderer.js';
       let saved = null;
       try { saved = JSON.parse(Store.get(Controller._pinsKey()) || 'null'); } catch {}
       if (!saved) return;
+      /* An address that matches two elements names neither of them.
+         querySelector would hand back the FIRST, so a pin kept on the second
+         row's button came back on the first row's. A mark on the wrong
+         element is worse than a mark that is gone, because nothing says so.
+         selectorOf checks that an address matches one element when it is
+         saved; this check is for a page that has changed since, and for
+         addresses saved by a build that did not check. */
+      const only = (sel) => {
+        try {
+          const all = document.querySelectorAll(sel);
+          return all.length === 1 ? all[0] : null;
+        } catch { return null; }
+      };
       const seen = new Set();
       for (const p of saved.pins || []) {
-        let el = null;
-        try { el = document.querySelector(p.s); } catch {}
+        const el = only(p.s);
         if (!el || seen.has(el)) { Controller._lost++; continue; }
         seen.add(el);
         State.pins.push({ el, id: p.id, kind: p.kind });
       }
       if (saved.cur) {
-        try {
-          const el = document.querySelector(saved.cur);
-          if (el && !seen.has(el)) State.current = el;
-        } catch {}
+        const el = only(saved.cur);
+        if (el && !seen.has(el)) State.current = el;
       }
       Render.schedule();
       Controller.refreshList();

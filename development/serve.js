@@ -25,7 +25,11 @@ const cp = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const PORT = Number(process.env.PORT) || 8080;
-const BUNDLE = path.join(ROOT, 'dist', 'debug-overlay.user.js');
+/* The bundle the BUILD writes. This pointed at the withdrawn userscript,
+   which has been frozen at v3.8.174 ever since the extension became the
+   product. So the dev page showed code that had stopped changing, and a
+   rebuild never reloaded it, because that file's mtime never moved. */
+const BUNDLE = path.join(ROOT, 'dist', 'browser-extension', 'content.js');
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -66,7 +70,7 @@ const server = http.createServer((req, res) => {
 });
 
 // --watch does not bump the version: the dev loop must not burn version
-// numbers that Tampermonkey would then skip past.
+// numbers that an installed updater would then skip past.
 const watcher = cp.spawn(process.execPath, [path.join(ROOT, 'build.js'), '--watch'], {
   cwd: ROOT, stdio: 'inherit',
 });
