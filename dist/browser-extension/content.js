@@ -1,4 +1,4 @@
-/* Debug Overlay v3.8.203 — the extension gate */
+/* Debug Overlay v3.8.204 — the extension gate */
 
 /*
 HOW TO USE
@@ -502,7 +502,7 @@ HOW TO USE
     // manifest that ships it, and an overlay that cannot say which version it
     // is makes a stale install look exactly like a current one — which is the
     // failure this project has already had once, from the other end.
-    VERSION: "3.8.203",
+    VERSION: "3.8.204",
     // Substituted like VERSION, from release.json: the MANIFEST the extension
     // publishes, which is the one file that moves with every release. It was
     // the userscript's meta header until that gate was withdrawn — and that
@@ -555,6 +555,35 @@ HOW TO USE
        past it, U.selectorOf climbs only while the address still names more
        than the one element it was written for. */
     SELECTOR_DEPTH: 3,
+    /* MODS: the layer that WRITES the page (src/mods/). A mod is stored per
+       ORIGIN, in this browser only, and painted whether or not the overlay
+       is switched on: a page someone chose to change must look changed on
+       every visit, and the bar's chip is what admits it. The limits are the
+       grammar's bounds. A value past one is refused and the refusal names
+       the bound; it is never quietly pulled back. */
+    MODS: {
+      KEY: "__debug_overlay_mods",
+      STYLE_ID: "__debug-overlay-mods",
+      ATTR: "data-debug-overlay-mod",
+      MAX_RULES: 50,
+      // rules in one mod
+      MAX_PROPS: 24,
+      // declarations in one rule
+      MAX_TARGET: 300,
+      // characters in one target address
+      MAX_VALUE: 200,
+      // characters in one value
+      MAX_FAMILIES: 8,
+      // faces in one font stack
+      LABEL: 40,
+      DESCRIPTION: 160,
+      PX: 4e3,
+      EM: 250,
+      PCT: 1e3,
+      // the largest length a mod may write, per unit family
+      REBIND_MS: 250
+      // a re-rendered page is re-bound at most this often
+    },
     TOOLS_KEY: "__debug_overlay_tools",
     SETTINGS_KEY: "__debug_overlay_settings",
     // Which tool ids this install has already met. Without it a saved armed
@@ -711,19 +740,19 @@ HOW TO USE
      * weight, not a competing answer, which is why it can be left in place
      * (GM storage has no delete without another grant).
      */
-    get(key) {
-      const v = Store._read(key);
+    get(key2) {
+      const v = Store._read(key2);
       if (v !== null && v !== void 0) return v;
-      const was = Store._legacy(key);
-      if (was === key) return null;
+      const was = Store._legacy(key2);
+      if (was === key2) return null;
       const old = Store._legacyRead(was);
       if (old === null || old === void 0) return null;
-      Store.set(key, old);
+      Store.set(key2, old);
       return old;
     },
     /** The pre-rename spelling of a key, or the key itself. Keys are built
      *  with suffixes (`…_on:https://site`), so this is a prefix swap. */
-    _legacy: (key) => String(key).replace("__debug_overlay_", "__dbgov_"),
+    _legacy: (key2) => String(key2).replace("__debug_overlay_", "__dbgov_"),
     /**
      * Read a legacy key WITHOUT adopting it. Deliberately not `_read`: that
      * one migrates what it finds into the better backend under the SAME
@@ -734,54 +763,54 @@ HOW TO USE
      * it is makes every boot reach the same answer, and the new key wins on
      * every read after the first, so there is no second answer to be wrong.
      */
-    _legacyRead(key) {
+    _legacyRead(key2) {
       try {
         if (Store._ext) {
-          const v = Store._ext.get(key);
+          const v = Store._ext.get(key2);
           if (v !== void 0 && v !== null) return String(v);
         }
-        return localStorage.getItem(key);
+        return localStorage.getItem(key2);
       } catch {
         return null;
       }
     },
-    _read(key) {
+    _read(key2) {
       try {
         if (Store._ext) {
-          const v = Store._ext.get(key);
+          const v = Store._ext.get(key2);
           if (v !== void 0 && v !== null) return String(v);
-          const old = localStorage.getItem(key);
+          const old = localStorage.getItem(key2);
           if (old !== null) {
-            Store._ext.set(key, old);
+            Store._ext.set(key2, old);
             try {
-              Store._extApi.set({ [key]: old });
+              Store._extApi.set({ [key2]: old });
             } catch {
             }
             try {
-              localStorage.removeItem(key);
+              localStorage.removeItem(key2);
             } catch {
             }
             return old;
           }
           return null;
         }
-        return localStorage.getItem(key);
+        return localStorage.getItem(key2);
       } catch {
         return null;
       }
     },
     /** Persist `value` (a string). Storage being unavailable is not an error. */
-    set(key, value) {
+    set(key2, value) {
       try {
         if (Store._ext) {
-          Store._ext.set(key, value);
+          Store._ext.set(key2, value);
           try {
-            Store._extApi.set({ [key]: value });
+            Store._extApi.set({ [key2]: value });
           } catch {
           }
           return;
         }
-        localStorage.setItem(key, value);
+        localStorage.setItem(key2, value);
       } catch {
       }
     }
@@ -864,7 +893,7 @@ HOW TO USE
       has: (t) => !!t.intercept
     }
   ];
-  var role = (key) => ROLES.find((r) => r.key === key);
+  var role = (key2) => ROLES.find((r) => r.key === key2);
   var byRole = (a, b) => {
     const rank = (t) => {
       const i = ROLES.findIndex((r) => r.has(t));
@@ -985,7 +1014,7 @@ HOW TO USE
      * with `this`, never with an id, so this stays as id-free as every other
      * question the registry answers.
      */
-    setting: (t, key) => State.settings[t.id]?.[key],
+    setting: (t, key2) => State.settings[t.id]?.[key2],
     /**
      * Everything that declares settings, subjects first.
      *
@@ -1165,10 +1194,10 @@ HOW TO USE
       while (e && e.nodeType === 1) {
         const cs = getComputedStyle(e);
         if (cs.backgroundImage && cs.backgroundImage !== "none") return { unknown: "bg-image" };
-        const raw = cs.backgroundColor;
-        const c = this.colour(raw);
+        const raw2 = cs.backgroundColor;
+        const c = this.colour(raw2);
         if (!c) {
-          if (raw && raw !== "transparent")
+          if (raw2 && raw2 !== "transparent")
             return { unknown: this.paint() ? "bg-colour" : "no-canvas" };
         } else if (c.a >= 0.999) {
           return layers.reduceRight((base2, l) => this.over(l, base2), c);
@@ -1612,8 +1641,8 @@ HOW TO USE
   function textOf(el2, depth = 0) {
     if (!el2 || depth > 6) return "";
     if (el2.getAttribute && el2.getAttribute("aria-hidden") === "true") return "";
-    const own = el2.getAttribute && el2.getAttribute("aria-label");
-    if (own && own.trim()) return own.trim();
+    const own2 = el2.getAttribute && el2.getAttribute("aria-label");
+    if (own2 && own2.trim()) return own2.trim();
     let out = "";
     for (const n of el2.childNodes) {
       if (n.nodeType === 3) out += n.nodeValue;
@@ -2158,9 +2187,9 @@ HOW TO USE
     return null;
   }
   function shadowAt(x, y, b, cs) {
-    const raw = String(cs.boxShadow || "none");
-    if (raw === "none" || !raw) return null;
-    const parts = raw.split(/,(?![^(]*\))/);
+    const raw2 = String(cs.boxShadow || "none");
+    if (raw2 === "none" || !raw2) return null;
+    const parts = raw2.split(/,(?![^(]*\))/);
     for (const part of parts) {
       const s = part.trim();
       if (/\binset\b/.test(s)) continue;
@@ -2588,11 +2617,11 @@ HOW TO USE
       }
     })();
   }
-  function explain(raw) {
-    if (/activeTab|all_urls|permission/i.test(raw)) {
-      return `activeTab has not been granted for this tab — press the Debug Overlay icon in CHROME'S TOOLBAR (not the bar on the page, not anything in the side panel), then copy again. That click is what invokes the extension; it covers this one tab and is dropped when the tab changes origin. If the panel was already open, press it anyway: the click is the grant, not the panel. (Chrome said: ${raw})`;
+  function explain(raw2) {
+    if (/activeTab|all_urls|permission/i.test(raw2)) {
+      return `activeTab has not been granted for this tab — press the Debug Overlay icon in CHROME'S TOOLBAR (not the bar on the page, not anything in the side panel), then copy again. That click is what invokes the extension; it covers this one tab and is dropped when the tab changes origin. If the panel was already open, press it anyway: the click is the grant, not the panel. (Chrome said: ${raw2})`;
     }
-    return raw || "the tab could not be captured";
+    return raw2 || "the tab could not be captured";
   }
   function ask() {
     return new Promise((resolve, reject) => {
@@ -3906,8 +3935,8 @@ HOW TO USE
   }
   function timeline() {
     const out = [];
-    const load = Monitor.load || readLoad();
-    if (load) out.push({ kind: "load", at: 0, ...load });
+    const load2 = Monitor.load || readLoad();
+    if (load2) out.push({ kind: "load", at: 0, ...load2 });
     for (const p of Monitor.pre) out.push({ kind: "pre", at: null, ms: p.ms, src: p.src || null });
     const navStart = Date.now() - performance.now();
     for (const e of Monitor.log) {
@@ -4413,6 +4442,22 @@ HOW TO USE
     @keyframes debug-overlay-working {
       0%, 100% { opacity: 1; }
       50% { opacity: .55; } }
+    /* THE MODS CHIP — the AI chip's shape, because it answers the same kind
+       of question ("is something other than the page acting on this page?").
+       Accent, because a kept mod is something the person chose. Warn when a
+       rule found no element: the page changed and the mod did not fully land.
+       Info while a preview is on trial, which is in progress, not success. */
+    #__debug-overlay-bar .debug-overlay-mods { display: none; width: 44px; box-sizing: border-box;
+      padding: 2px 3px; margin: 0; border-radius: var(--debug-overlay-r-chip); text-align: center;
+      font-family: inherit; font-size: 9px; font-weight: 800; line-height: 1.4;
+      letter-spacing: .3px; cursor: pointer;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none;
+      color: var(--debug-overlay-accent); border: 1px solid var(--debug-overlay-accent); }
+    #__debug-overlay-bar .debug-overlay-mods.debug-overlay-live { display: block; }
+    #__debug-overlay-bar .debug-overlay-mods.debug-overlay-short {
+      color: var(--debug-overlay-warn); border-color: var(--debug-overlay-warn); }
+    #__debug-overlay-bar .debug-overlay-mods.debug-overlay-busy {
+      color: var(--debug-overlay-info); border-color: var(--debug-overlay-info); }
 
     /* hidden: the SIDE PANEL is presenting this state instead, so the web
        panel's bar steps aside — the BAR, not the overlay: pins, marks and
@@ -4820,7 +4865,7 @@ HOW TO USE
             if (row.control) {
               r.append(tag, lbl, Controls.build(
                 row.control,
-                (raw) => api.onRowChange?.(i, raw),
+                (raw2) => api.onRowChange?.(i, raw2),
                 row.label
               ));
             } else {
@@ -4945,6 +4990,10 @@ ${Tools.rolesOf(t).join(" · ")}${Tools.feedsAudit(t) ? " · also runs in the pa
            OFF is exactly when a person needs to be told, and it can switch
            the overlay on itself. role=status so it is announced, not mimed. -->
       <span class="debug-overlay-ai" data-ai role="status" aria-live="polite">AI</span>
+      <!-- WHAT CHANGES THIS PAGE. Shown only while a mod paints it, and not
+           .whenOn either: mods apply with the overlay off, and a page that
+           looks different because of us has to say so even then. -->
+      <button class="debug-overlay-mods" data-mods data-view="mods">MOD</button>
       <!-- THE STATUS SIDE, shown only while the side panel is driving. Both
            are read-outs: nothing here is a control, because the controls are
            two feet away in the panel and a second copy of them is what made
@@ -5036,6 +5085,8 @@ ${Tools.rolesOf(t).join(" · ")}${Tools.feedsAudit(t) ? " · also runs in the pa
         onRowRemove: null,
         onSweep: null,
         onRowChange: null,
+        // the mods chip: boot decides what opening the list needs (power first)
+        onModsOpen: null,
         /* The panel repeats what it is told, to whoever asks — the same
            announce-and-let-boot-decide shape as Render.onPinsPruned. This file
            never learns who listens; today it is the side panel bridge, mirroring
@@ -5293,6 +5344,25 @@ ${Tools.rolesOf(t).join(" · ")}${Tools.feedsAudit(t) ? " · also runs in the pa
          * (app/remote.js), which is the only thing that knows — and the same
          * call announces to the side panel, so the two faces cannot disagree.
          */
+        /**
+         * How many mods paint this page, whether one is on trial, and how many
+         * rules found no element. A read-out first, and the door to the list.
+         * The count is what the person did not have to remember: a page that
+         * looks different because of a mod they made last week.
+         */
+        setMods(m) {
+          const b = el2.querySelector("[data-mods]");
+          const n = m && m.n || 0;
+          const trial2 = !!(m && m.preview);
+          const missed = m && m.missed || 0;
+          b.classList.toggle("debug-overlay-live", n > 0 || trial2);
+          b.classList.toggle("debug-overlay-busy", trial2);
+          b.classList.toggle("debug-overlay-short", missed > 0);
+          b.textContent = trial2 ? `MOD ${n}+1` : `MOD ${n}`;
+          b.title = (trial2 ? "A mod is being previewed here, not saved. " : "") + `${n} kept mod${n === 1 ? "" : "s"} change${n === 1 ? "s" : ""} this page` + (missed ? ` · ${missed} rule${missed === 1 ? "" : "s"} found no element` : "") + " — click for the list";
+          b.setAttribute("aria-label", b.title);
+          api.onState?.("mods", m || null);
+        },
         setDriver(d) {
           const c = el2.querySelector("[data-ai]");
           const live = !!(d && d.live);
@@ -5341,7 +5411,7 @@ ${Tools.rolesOf(t).join(" · ")}${Tools.feedsAudit(t) ? " · also runs in the pa
       List.onOpen = (v) => api.onListOpen?.(v);
       List.onRowActivate = (i) => api.onRowActivate?.(i);
       List.onRowRemove = (i) => api.onRowRemove?.(i);
-      List.onRowChange = (i, raw) => api.onRowChange?.(i, raw);
+      List.onRowChange = (i, raw2) => api.onRowChange?.(i, raw2);
       el2.querySelectorAll("button").forEach((b) => {
         const name = (b.title || "").split(/[\n·—]/)[0].trim();
         if (name) b.setAttribute("aria-label", name);
@@ -5381,6 +5451,7 @@ ${Tools.rolesOf(t).join(" · ")}${Tools.feedsAudit(t) ? " · also runs in the pa
       });
       el2.querySelector("[data-c]").addEventListener("click", () => api.toggleList(void 0, "pins"));
       el2.querySelector("[data-settings]").addEventListener("click", () => api.toggleList(void 0, "settings"));
+      el2.querySelector("[data-mods]").addEventListener("click", () => api.onModsOpen?.());
       el2.querySelector("[data-sweep]").addEventListener("click", () => api.onSweep?.());
       el2.querySelector("[data-copy]").addEventListener("click", () => api.onCopy?.());
       el2.querySelector("[data-clear]").addEventListener("click", () => api.onClear?.());
@@ -5656,15 +5727,15 @@ ${Tools.rolesOf(t).join(" · ")}${Tools.feedsAudit(t) ? " · also runs in the pa
     function smart(node, anchor, opts = {}) {
       const w = opts.size ? opts.size.w : node.offsetWidth;
       const h = opts.size ? opts.size.h : node.offsetHeight;
-      const M = CONFIG.BADGE_MARGIN, PAD = 4;
+      const M2 = CONFIG.BADGE_MARGIN, PAD = 4;
       const cands = [
-        { x: anchor.left, y: anchor.bottom + M, cost: 0 },
-        { x: anchor.left, y: anchor.top - h - M, cost: 1 },
-        { x: anchor.right - w, y: anchor.bottom + M, cost: 2 },
-        { x: anchor.right - w, y: anchor.top - h - M, cost: 3 },
-        { x: anchor.right + M, y: anchor.top, cost: 4 },
-        { x: anchor.left - w - M, y: anchor.top, cost: 5 },
-        { x: anchor.left + M, y: anchor.top + M, cost: 8 }
+        { x: anchor.left, y: anchor.bottom + M2, cost: 0 },
+        { x: anchor.left, y: anchor.top - h - M2, cost: 1 },
+        { x: anchor.right - w, y: anchor.bottom + M2, cost: 2 },
+        { x: anchor.right - w, y: anchor.top - h - M2, cost: 3 },
+        { x: anchor.right + M2, y: anchor.top, cost: 4 },
+        { x: anchor.left - w - M2, y: anchor.top, cost: 5 },
+        { x: anchor.left + M2, y: anchor.top + M2, cost: 8 }
       ];
       const NUDGES = [{ x: 0, y: 0 }];
       for (let s = 1; s <= 5; s++) {
@@ -5693,7 +5764,7 @@ ${Tools.rolesOf(t).join(" · ")}${Tools.feedsAudit(t) ? " · also runs in the pa
         }
       put(node, best.x, best.y);
       claim(best.x, best.y, w, h);
-      const near = best.y <= anchor.bottom + M + 2 && best.y + h >= anchor.top - M - 2 && best.x <= anchor.right + M + 2 && best.x + w >= anchor.left - M - 2;
+      const near = best.y <= anchor.bottom + M2 + 2 && best.y + h >= anchor.top - M2 - 2 && best.x <= anchor.right + M2 + 2 && best.x + w >= anchor.left - M2 - 2;
       if (!near && opts.leader !== false) {
         const ax = Math.max(anchor.left, Math.min(best.x + w / 2, anchor.right));
         const ay = Math.max(anchor.top, Math.min(best.y + h / 2, anchor.bottom));
@@ -6404,6 +6475,8 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
     driver: null,
     // ({live, busy, cmd, n, recent}) — an AI session
     // driving this page, and what it is doing now
+    mods: null,
+    // ({n, preview, missed}) — mods painting this page
     bye: null
     // the page is unloading — expect a reconnect
   };
@@ -6470,12 +6543,12 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
   }
   function envelope(kind, table, name, args) {
     if (!(name in table)) throw new Error(`unknown ${kind}: ${name}`);
-    const pack2 = table[name];
+    const pack3 = table[name];
     return {
       [FIELD2]: PROTOCOL_VERSION,
       kind,
       name,
-      args: pack2 ? pack2(...args) : args
+      args: pack3 ? pack3(...args) : args
     };
   }
   var Protocol = {
@@ -6542,13 +6615,13 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
     // can this build reach the update host AT ALL
     async check(force) {
       if (!Updates.capable) return null;
-      let saved = {};
+      let saved2 = {};
       try {
-        saved = JSON.parse(Store.get("__debug_overlay_upd") || "{}") || {};
+        saved2 = JSON.parse(Store.get("__debug_overlay_upd") || "{}") || {};
       } catch {
       }
-      if (!force && Date.now() - (saved.t || 0) < CONFIG.UPDATE.EVERY) {
-        if (saved.v && newer(saved.v, CONFIG.VERSION)) Updates.found(saved.v);
+      if (!force && Date.now() - (saved2.t || 0) < CONFIG.UPDATE.EVERY) {
+        if (saved2.v && newer(saved2.v, CONFIG.VERSION)) Updates.found(saved2.v);
         return Updates.latest;
       }
       try {
@@ -6964,15 +7037,15 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
      * value. Returns null for anything that is not a legal setting — a number
      * field accepts empty and "e", and neither may reach a rule.
      */
-    fromControl(row, raw) {
+    fromControl(row, raw2) {
       const o = row.opt;
       if (o.type === "number") {
-        const n = Number(raw);
-        if (raw === "" || !Number.isFinite(n)) return null;
+        const n = Number(raw2);
+        if (raw2 === "" || !Number.isFinite(n)) return null;
         return Math.min(o.max ?? Infinity, Math.max(o.min ?? -Infinity, n));
       }
-      if (o.type === "toggle") return !!raw;
-      const v = row.control.values[raw];
+      if (o.type === "toggle") return !!raw2;
+      const v = row.control.values[raw2];
       return v === void 0 ? null : v;
     },
     /** Write one option through, and persist the lot. */
@@ -6988,14 +7061,14 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
      * on a page that has thousands of them.
      */
     load() {
-      let saved = {};
+      let saved2 = {};
       try {
-        saved = JSON.parse(Store.get(CONFIG.SETTINGS_KEY) || "{}") || {};
+        saved2 = JSON.parse(Store.get(CONFIG.SETTINGS_KEY) || "{}") || {};
       } catch {
       }
       const out = {};
       for (const t of Tools.settingOwners()) {
-        const prev = saved[t.id] || t.was && saved[t.was] || null;
+        const prev = saved2[t.id] || t.was && saved2[t.was] || null;
         out[t.id] = {};
         for (const o of t.options.call(t)) {
           const was = prev?.[o.key];
@@ -7003,8 +7076,503 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
         }
       }
       Settings.carried = {};
-      for (const id of Object.keys(saved)) if (!(id in out)) Settings.carried[id] = saved[id];
+      for (const id of Object.keys(saved2)) if (!(id in out)) Settings.carried[id] = saved2[id];
       State.settings = out;
+    }
+  };
+
+  // src/mods/engine.js
+  var M = CONFIG.MODS;
+  var saved = [];
+  var trial = null;
+  var status2 = [];
+  var observer = null;
+  var timer = null;
+  var overlay = () => document.getElementById(CONFIG.ROOT_ID);
+  function bind(target) {
+    let all;
+    try {
+      all = document.querySelectorAll(target);
+    } catch {
+      return { state: "invalid" };
+    }
+    const root2 = overlay();
+    const page = [...all].filter((e) => !(root2 && root2.contains(e)));
+    if (page.length === 1) return { state: "bound", el: page[0] };
+    return { state: page.length ? "ambiguous" : "missing", n: page.length };
+  }
+  function unstamp() {
+    for (const e of document.querySelectorAll(`[${M.ATTR}]`)) e.removeAttribute(M.ATTR);
+  }
+  var painted = () => trial ? [...saved.filter((m) => m.id !== trial.id), trial] : saved.slice();
+  function paint() {
+    unstamp();
+    const css = [];
+    status2 = painted().map((mod) => ({
+      id: mod.id,
+      label: mod.label,
+      where: mod.where,
+      preview: mod === trial,
+      rules: mod.rules.map((rule, i) => {
+        const b = bind(rule.target);
+        if (b.state === "bound") {
+          const token = `${mod.id}.${i}`;
+          const had = b.el.getAttribute(M.ATTR);
+          b.el.setAttribute(M.ATTR, had ? `${had} ${token}` : token);
+          const decl = Object.entries(rule.set).map(([p, v]) => `  ${p}: ${v} !important;`);
+          css.push(`[${M.ATTR}~="${token}"] {
+${decl.join("\n")}
+}`);
+        }
+        return { target: rule.target, state: b.state, n: b.n, el: b.el || null };
+      })
+    }));
+    let sheet = document.getElementById(M.STYLE_ID);
+    if (css.length) {
+      if (!sheet) {
+        sheet = document.createElement("style");
+        sheet.id = M.STYLE_ID;
+        (document.head || document.documentElement).appendChild(sheet);
+      }
+      const text = css.join("\n");
+      if (sheet.textContent !== text) sheet.textContent = text;
+    } else if (sheet) sheet.remove();
+    Engine.onChange?.();
+  }
+  var stale = () => status2.some((m) => m.rules.some((r) => r.state !== "bound" || !r.el.isConnected));
+  function onMutations(records) {
+    const root2 = overlay();
+    const sheet = document.getElementById(M.STYLE_ID);
+    if (records.every((r) => root2 && root2.contains(r.target) || r.target === sheet || sheet && r.target === sheet.parentNode && [...r.addedNodes, ...r.removedNodes].every((n) => n === sheet))) return;
+    if (timer) return;
+    timer = setTimeout(() => {
+      timer = null;
+      Engine.onSettle?.();
+      if (stale()) paint();
+    }, M.REBIND_MS);
+  }
+  var Engine = {
+    /** Called after every paint: the status changed. */
+    onChange: null,
+    /** Called before a throttled re-bind check: the app re-reads its route. */
+    onSettle: null,
+    /** The saved mods that apply on this page, lowest priority first. */
+    use(list) {
+      saved = list.slice();
+      paint();
+    },
+    /** Put a mod on trial (null to take it off). Painted, never stored. */
+    preview(mod) {
+      trial = mod || null;
+      paint();
+    },
+    trial: () => trial,
+    /** What the last paint found. Elements included — the app packs them. */
+    status: () => status2,
+    /** Keep watching for re-renders while `on`. The app turns this on while
+     *  the ORIGIN has any mod, not only this route's: a single-page app can
+     *  navigate onto a route that has one without ever reloading. */
+    watch(on) {
+      if (on && !observer && typeof MutationObserver === "function") {
+        observer = new MutationObserver(onMutations);
+        observer.observe(document.documentElement, { childList: true, subtree: true });
+      } else if (!on && observer) {
+        observer.disconnect();
+        observer = null;
+        clearTimeout(timer);
+        timer = null;
+      }
+    }
+  };
+
+  // src/mods/grammar.js
+  var E = (words) => ({ kind: "enum", words: words.split(" ") });
+  var COLOUR = { kind: "colour" };
+  var LEN = { kind: "length" };
+  var LEN_AUTO = { kind: "length", words: ["auto"] };
+  var LEN_MAX = { kind: "length", words: ["none"] };
+  var SIDE = { kind: "length", words: ["auto"], negative: true };
+  var FOUR = { kind: "lengths" };
+  var FLEX = "normal start end center flex-start flex-end";
+  var PROPS = {
+    "color": COLOUR,
+    "background-color": COLOUR,
+    "border-color": COLOUR,
+    "outline-color": COLOUR,
+    "font-family": { kind: "fontstack" },
+    "font-size": LEN,
+    "font-weight": E("normal bold bolder lighter 100 200 300 400 500 600 700 800 900"),
+    "font-style": E("normal italic oblique"),
+    "line-height": { kind: "lineheight", words: ["normal"] },
+    "letter-spacing": { kind: "length", words: ["normal"], negative: true },
+    "text-transform": E("none uppercase lowercase capitalize"),
+    "text-align": E("left right center justify start end"),
+    "text-decoration-line": E("none underline overline line-through"),
+    "white-space": E("normal nowrap pre pre-wrap pre-line"),
+    "padding": FOUR,
+    "padding-top": LEN,
+    "padding-right": LEN,
+    "padding-bottom": LEN,
+    "padding-left": LEN,
+    "margin": { kind: "lengths", words: ["auto"], negative: true },
+    "margin-top": SIDE,
+    "margin-right": SIDE,
+    "margin-bottom": SIDE,
+    "margin-left": SIDE,
+    "gap": LEN,
+    "row-gap": LEN,
+    "column-gap": LEN,
+    "width": LEN_AUTO,
+    "height": LEN_AUTO,
+    "min-width": LEN_AUTO,
+    "min-height": LEN_AUTO,
+    "max-width": LEN_MAX,
+    "max-height": LEN_MAX,
+    "border-radius": FOUR,
+    "border-width": FOUR,
+    "border-style": E("none solid dashed dotted double"),
+    "box-shadow": E("none"),
+    "text-shadow": E("none"),
+    "display": E("none block inline inline-block flex inline-flex grid inline-grid"),
+    "visibility": E("visible hidden"),
+    "overflow": E("visible hidden auto scroll clip"),
+    "opacity": { kind: "number", min: 0, max: 1 },
+    "flex-direction": E("row row-reverse column column-reverse"),
+    "flex-wrap": E("nowrap wrap wrap-reverse"),
+    "justify-content": E(`${FLEX} space-between space-around space-evenly stretch`),
+    "align-items": E(`${FLEX} stretch baseline`),
+    "order": { kind: "number", min: -100, max: 100, integer: true }
+  };
+  var ok = (value) => ({ ok: true, value });
+  var no = (reason2) => ({ ok: false, reason: reason2 });
+  var NUM = "(?:\\d+(?:\\.\\d+)?|\\.\\d+)";
+  var LENGTH = new RegExp(`^(-?)(${NUM})(px|rem|em|ch|%|vh|vw)$`, "i");
+  var NUMBER = new RegExp(`^-?${NUM}$`);
+  var HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+  var COLOUR_FN = /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([a-z0-9 .,%/+-]{1,80}\)$/i;
+  var NAMED = /^[a-z]{3,24}$/i;
+  var FAMILY = /^(?:"[A-Za-z0-9 _-]{1,48}"|'[A-Za-z0-9 _-]{1,48}'|[A-Za-z][A-Za-z0-9 _-]{0,47})$/;
+  var own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  function length(v, spec) {
+    if (v === "0") return ok("0");
+    const m = LENGTH.exec(v);
+    if (!m) return no("not a length — 12px, 1.5rem, 50%");
+    if (m[1] && !spec.negative) return no("may not be negative");
+    const n = parseFloat(m[2]);
+    const unit = m[3].toLowerCase();
+    const most = unit === "px" ? CONFIG.MODS.PX : unit === "rem" || unit === "em" || unit === "ch" ? CONFIG.MODS.EM : CONFIG.MODS.PCT;
+    if (n > most) return no(`past ${most}${unit}, the largest a mod may write`);
+    return ok(`${m[1]}${m[2]}${unit}`);
+  }
+  var KINDS = {
+    length,
+    lengths(v, spec) {
+      const parts = v.split(/\s+/);
+      if (parts.length > 4) return no("at most four lengths");
+      const out = [];
+      for (const p of parts) {
+        const r = spec.words && spec.words.includes(p.toLowerCase()) ? ok(p.toLowerCase()) : length(p, spec);
+        if (!r.ok) return no(`${p}: ${r.reason}`);
+        out.push(r.value);
+      }
+      return ok(out.join(" "));
+    },
+    number(v, spec) {
+      if (!NUMBER.test(v)) return no("not a number");
+      const n = parseFloat(v);
+      if (spec.integer && !Number.isInteger(n)) return no("a whole number");
+      if (n < spec.min || n > spec.max) return no(`between ${spec.min} and ${spec.max}`);
+      return ok(String(n));
+    },
+    lineheight(v) {
+      if (NUMBER.test(v) && !v.startsWith("-")) {
+        return parseFloat(v) <= 10 ? ok(String(parseFloat(v))) : no("a multiplier of at most 10");
+      }
+      return length(v, {});
+    },
+    colour(v) {
+      if (HEX.test(v) || COLOUR_FN.test(v) || NAMED.test(v)) return ok(v);
+      return no("not a colour — #1a1a2e, rgb(…), oklch(…) or a colour name");
+    },
+    fontstack(v) {
+      const faces = v.split(",").map((s) => s.trim());
+      if (faces.length > CONFIG.MODS.MAX_FAMILIES) return no(`at most ${CONFIG.MODS.MAX_FAMILIES} faces`);
+      const bad = faces.find((f) => !FAMILY.test(f));
+      if (bad !== void 0) return no(`"${bad}" is not a face name`);
+      return ok(faces.join(", "));
+    },
+    enum(v, spec) {
+      return no(`one of: ${spec.words.join(" ")}`);
+    }
+  };
+  function checkValue(prop, raw2) {
+    if (!own(PROPS, prop)) return no(`${prop} is not a property a mod may set`);
+    if (typeof raw2 !== "string" && typeof raw2 !== "number") return no("not a string");
+    const v = String(raw2).trim();
+    if (!v) return no("empty");
+    if (v.length > CONFIG.MODS.MAX_VALUE) return no(`longer than ${CONFIG.MODS.MAX_VALUE} characters`);
+    const spec = PROPS[prop];
+    const r = spec.words && spec.words.includes(v.toLowerCase()) ? ok(v.toLowerCase()) : KINDS[spec.kind](v, spec);
+    if (r.ok && typeof CSS !== "undefined" && CSS.supports && !CSS.supports(prop, r.value))
+      return no(`the browser does not accept ${r.value} for ${prop}`);
+    return r;
+  }
+  function describe() {
+    const out = {};
+    for (const [prop, spec] of Object.entries(PROPS)) {
+      const d = { kind: spec.kind };
+      if (spec.words) d.words = spec.words;
+      if (spec.negative) d.negative = true;
+      if (spec.kind === "number") Object.assign(d, { min: spec.min, max: spec.max });
+      out[prop] = d;
+    }
+    return { props: out, bounds: { px: CONFIG.MODS.PX, em: CONFIG.MODS.EM, pct: CONFIG.MODS.PCT } };
+  }
+
+  // src/mods/doc.js
+  var MOD_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+  var FIELDS = ["format", "id", "label", "description", "where", "rules"];
+  var isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+  function parses(target) {
+    try {
+      document.createDocumentFragment().querySelector(target);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function checkRule(rule, i, errors) {
+    const at = `rules[${i}]`;
+    if (!isRecord(rule)) {
+      errors.push(`${at}: not an object`);
+      return null;
+    }
+    for (const k of Object.keys(rule)) if (k !== "target" && k !== "set") errors.push(`${at}.${k}: not a field a rule has`);
+    const t = typeof rule.target === "string" ? rule.target.trim() : "";
+    if (!t || t.length > CONFIG.MODS.MAX_TARGET) errors.push(`${at}.target: an address of 1–${CONFIG.MODS.MAX_TARGET} characters`);
+    else if (/debug-overlay/.test(t)) errors.push(`${at}.target: the overlay's own elements are not the page's to change`);
+    else if (!parses(t)) errors.push(`${at}.target: not a selector the browser can read`);
+    if (!isRecord(rule.set)) {
+      errors.push(`${at}.set: not an object`);
+      return null;
+    }
+    const entries = Object.entries(rule.set);
+    if (!entries.length || entries.length > CONFIG.MODS.MAX_PROPS)
+      errors.push(`${at}.set: 1–${CONFIG.MODS.MAX_PROPS} declarations`);
+    const set = {};
+    for (const [prop, value] of entries) {
+      const c = checkValue(prop, value);
+      if (c.ok) set[prop] = c.value;
+      else errors.push(`${at}.set.${prop}: ${c.reason}`);
+    }
+    return { target: t, set };
+  }
+  function validateMod(raw2) {
+    const errors = [];
+    if (!isRecord(raw2)) return { ok: false, errors: ["not an object"] };
+    for (const k of Object.keys(raw2)) if (!FIELDS.includes(k)) errors.push(`${k}: not a field a mod has`);
+    if (raw2.format !== 1) errors.push("format: must be 1");
+    if (typeof raw2.id !== "string" || !MOD_ID.test(raw2.id))
+      errors.push("id: lowercase letters, digits and hyphens, 1–40, not starting with a hyphen");
+    const label = typeof raw2.label === "string" ? raw2.label.trim() : "";
+    if (!label || label.length > CONFIG.MODS.LABEL) errors.push(`label: 1–${CONFIG.MODS.LABEL} characters`);
+    if (raw2.description !== void 0 && (typeof raw2.description !== "string" || raw2.description.length > CONFIG.MODS.DESCRIPTION))
+      errors.push(`description: at most ${CONFIG.MODS.DESCRIPTION} characters`);
+    const path = isRecord(raw2.where) ? raw2.where.path : void 0;
+    if (typeof path !== "string" || !(path === "*" || path.startsWith("/") && path.length <= CONFIG.MODS.MAX_TARGET))
+      errors.push('where.path: "*" for the whole site, or a path starting with "/"');
+    if (isRecord(raw2.where)) {
+      for (const k of Object.keys(raw2.where)) if (k !== "path") errors.push(`where.${k}: not a field where has`);
+    }
+    if (!Array.isArray(raw2.rules) || !raw2.rules.length || raw2.rules.length > CONFIG.MODS.MAX_RULES) {
+      errors.push(`rules: 1–${CONFIG.MODS.MAX_RULES} rules`);
+      return { ok: false, errors };
+    }
+    const rules6 = raw2.rules.map((r, i) => checkRule(r, i, errors));
+    if (errors.length) return { ok: false, errors };
+    const mod = { format: 1, id: raw2.id, label, where: { path }, rules: rules6 };
+    if (raw2.description) mod.description = raw2.description;
+    return { ok: true, errors: [], mod };
+  }
+  var appliesOn = (mod, path) => mod.where.path === "*" || mod.where.path === path;
+
+  // src/mods/store.js
+  var key = () => `${CONFIG.MODS.KEY}:${location.origin}`;
+  function raw() {
+    try {
+      const list = JSON.parse(Store.get(key()) || "[]");
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }
+  var write = (list) => Store.set(key(), list.length ? JSON.stringify(list) : "");
+  var idOf = (doc) => doc && typeof doc === "object" ? doc.id : void 0;
+  var ModStore = {
+    /** Every mod kept for this origin: `{ mods, refused: [{ id, why }] }`. */
+    all() {
+      const mods = [], refused2 = [];
+      for (const doc of raw()) {
+        const v = validateMod(doc);
+        if (v.ok) mods.push(v.mod);
+        else refused2.push({ id: typeof idOf(doc) === "string" ? idOf(doc) : "(no id)", why: v.errors[0] });
+      }
+      return { mods, refused: refused2 };
+    },
+    /** Keep `mod` (already validated). Replaces one with the same id IN PLACE,
+     *  so editing a mod does not change which mods it outranks. */
+    put(mod) {
+      const list = raw();
+      const i = list.findIndex((d) => idOf(d) === mod.id);
+      if (i >= 0) list[i] = mod;
+      else list.push(mod);
+      write(list);
+    },
+    /** Forget the mod with this id, refused or not. True if one was there. */
+    drop(id) {
+      const list = raw();
+      const kept = list.filter((d) => idOf(d) !== id);
+      if (kept.length === list.length) return false;
+      write(kept);
+      return true;
+    }
+  };
+
+  // src/app/mods.js
+  var refused = [];
+  var elsewhere = 0;
+  var route = null;
+  function load() {
+    const { mods, refused: r } = ModStore.all();
+    refused = r;
+    route = location.pathname;
+    const here = mods.filter((m) => appliesOn(m, route));
+    elsewhere = mods.length - here.length;
+    Engine.watch(mods.length > 0 || refused.length > 0 || !!Engine.trial());
+    Engine.use(here);
+  }
+  function announce() {
+    const st = Engine.status();
+    WebPanel.setMods?.({
+      n: st.filter((m) => !m.preview).length,
+      preview: st.some((m) => m.preview),
+      missed: st.reduce((k, m) => k + m.rules.filter((r) => r.state !== "bound").length, 0)
+    });
+    ModsApp.onChange?.();
+  }
+  function prepared(raw2) {
+    const doc = raw2 && typeof raw2 === "object" && !Array.isArray(raw2) ? { ...raw2 } : raw2;
+    if (doc && typeof doc === "object" && doc.where === void 0) doc.where = { path: location.pathname };
+    const v = validateMod(doc);
+    if (!v.ok) throw new Error(`mod refused — ${v.errors.join(" · ")}`);
+    return v.mod;
+  }
+  var pack = (m) => ({
+    id: m.id,
+    label: m.label,
+    where: m.where,
+    preview: m.preview,
+    rules: m.rules.map((r) => ({ target: r.target, state: r.state, ...r.n ? { matches: r.n } : {} }))
+  });
+  var statusOf = (id) => {
+    const m = Engine.status().find((x) => x.id === id);
+    return m ? pack(m) : null;
+  };
+  var ModsApp = {
+    /** Wired by boot: the list should follow a change. */
+    onChange: null,
+    init() {
+      Engine.onChange = announce;
+      Engine.onSettle = () => {
+        if (location.pathname !== route) load();
+      };
+      addEventListener("popstate", () => Engine.onSettle());
+      load();
+    },
+    /** The 'mods' view: one row per mod painted here, then any this build
+     *  could not read. Activating a row pins the first element it changed. */
+    rows() {
+      const out = Engine.status().map((m) => {
+        const bound = m.rules.filter((r) => r.state === "bound");
+        const lost = m.rules.filter((r) => r.state !== "bound");
+        const why = lost.map((r) => r.state === "ambiguous" ? `${r.target} matches ${r.n}` : `${r.target} not found`);
+        const n = m.rules.length;
+        return {
+          tag: m.preview ? "preview" : lost.length ? `${bound.length}/${n}` : "on",
+          label: m.label,
+          detail: lost.length ? why.join(" · ") : `${n} rule${n === 1 ? "" : "s"} · ${m.where.path === "*" ? "whole site" : "this page"}`,
+          accent: m.preview ? "review" : lost.length ? "warn" : void 0,
+          el: bound.length ? bound[0].el : void 0,
+          removable: true,
+          rmTitle: m.preview ? "Discard this preview — nothing was saved" : "Remove this mod — the page goes back to how it was",
+          mod: m.id,
+          preview: m.preview
+        };
+      });
+      for (const r of refused) {
+        out.push({
+          tag: "refused",
+          label: r.id,
+          detail: r.why,
+          accent: "error",
+          inert: true,
+          removable: true,
+          rmTitle: "Delete this mod — this build cannot read it",
+          mod: r.id
+        });
+      }
+      return out;
+    },
+    title() {
+      const n = Engine.status().filter((m) => !m.preview).length;
+      return {
+        title: "Mods",
+        detail: `${n} on this page` + (elsewhere ? ` · ${elsewhere} elsewhere on this site` : "") + " · kept in this browser only"
+      };
+    },
+    empty: () => elsewhere ? `No mod changes this page — ${elsewhere} change${elsewhere === 1 ? "s" : ""} other pages of this site.` : "No mod changes this page. An AI session can draft one; it is kept in this browser only.",
+    /** The row's ✕: a preview is discarded, a kept mod is forgotten. */
+    removeRow(row) {
+      if (row.preview) ModsApp.discard();
+      else ModsApp.remove(row.mod);
+    },
+    /* ---- the AI door's commands land here ---- */
+    list: () => ({
+      page: location.origin + location.pathname,
+      mods: Engine.status().map(pack),
+      elsewhere,
+      refused,
+      vocabulary: describe()
+    }),
+    preview(raw2) {
+      const mod = prepared(raw2);
+      Engine.watch(true);
+      Engine.preview(mod);
+      return statusOf(mod.id);
+    },
+    /** Keep a mod: the one given, or the one on trial. */
+    save(raw2) {
+      const trial2 = Engine.trial();
+      const mod = raw2 !== void 0 && raw2 !== null ? prepared(raw2) : trial2;
+      if (!mod) throw new Error("nothing to save — send a mod, or preview one first");
+      ModStore.put(mod);
+      if (trial2 && trial2.id === mod.id) Engine.preview(null);
+      load();
+      const here = appliesOn(mod, location.pathname);
+      return { saved: mod.id, here, ...here ? { status: statusOf(mod.id) } : {} };
+    },
+    discard() {
+      const had = !!Engine.trial();
+      Engine.preview(null);
+      load();
+      return { discarded: had };
+    },
+    remove(id) {
+      const trial2 = Engine.trial();
+      if (trial2 && trial2.id === id) Engine.preview(null);
+      const removed = ModStore.drop(id);
+      load();
+      return { removed };
     }
   };
 
@@ -7091,7 +7659,7 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
     },
     /** Rows for whichever view the panel is showing. */
     rows(view) {
-      const body = view === "settings" ? Settings.rows() : Controller.toolOf(view) ? Settings.rowsFor(Controller.toolOf(view)) : view === "findings" ? Controller.findingRows() : Controller.pinList();
+      const body = view === "settings" ? Settings.rows() : Controller.toolOf(view) ? Settings.rowsFor(Controller.toolOf(view)) : view === "findings" ? Controller.findingRows() : view === "mods" ? ModsApp.rows() : Controller.pinList();
       if (!body.length) return body;
       for (const r of body) if (r.pins || r.el) r.activatable = true;
       const t = Controller.viewTitle(view, body);
@@ -7108,6 +7676,7 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
      *  arrives from the button that was clicked. */
     toolOf: (view) => String(view || "").startsWith("tool:") ? view.slice(5) : null,
     viewTitle(view, body) {
+      if (view === "mods") return ModsApp.title();
       const owned = Controller.toolOf(view);
       if (owned) {
         const t = Tools.byId(owned);
@@ -7145,17 +7714,17 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
        side panel's rows live in another window and name their view explicitly —
        resolving its index against whatever the POPOVER happens to show would
        be the off-by-a-list bug with extra steps. */
-    changeRow(i, raw, view = WebPanel.view()) {
+    changeRow(i, raw2, view = WebPanel.view()) {
       const row = Controller.rows(view)[i];
       if (!row) return;
       if (row.onChange) {
-        row.onChange(raw);
+        row.onChange(raw2);
         Render.schedule();
         Controller.refreshList();
         return;
       }
       if (!row.opt) return;
-      const v = Settings.fromControl(row, raw);
+      const v = Settings.fromControl(row, raw2);
       if (v === null) {
         Controller.refreshList();
         return;
@@ -7198,6 +7767,7 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
     emptyFor(view) {
       if (Controller.toolOf(view)) return "This one has nothing to configure.";
       if (view === "settings") return "No tool has anything to configure.";
+      if (view === "mods") return ModsApp.empty();
       if (view !== "findings") {
         const gone = Controller._lost ? `${Controller._lost} pin${Controller._lost === 1 ? "" : "s"} did not survive the reload. ` : "";
         const keeper = Tools.withHook("keeps", false)[0];
@@ -7235,10 +7805,10 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
       } catch {
       }
       try {
-        const saved = JSON.parse(Store.get(CONFIG.TOOLS_KEY) || "null");
-        if (Array.isArray(saved)) {
+        const saved2 = JSON.parse(Store.get(CONFIG.TOOLS_KEY) || "null");
+        if (Array.isArray(saved2)) {
           const known = seen || registered;
-          ids = saved.filter((id) => Tools.byId(id));
+          ids = saved2.filter((id) => Tools.byId(id));
           for (const t of TOOLS) if (t.startsOn && !known.includes(t.id)) ids.push(t.id);
         }
       } catch {
@@ -7287,12 +7857,12 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
       );
     },
     restorePins() {
-      let saved = null;
+      let saved2 = null;
       try {
-        saved = JSON.parse(Store.get(Controller._pinsKey()) || "null");
+        saved2 = JSON.parse(Store.get(Controller._pinsKey()) || "null");
       } catch {
       }
-      if (!saved) return;
+      if (!saved2) return;
       const only = (sel) => {
         try {
           const all = document.querySelectorAll(sel);
@@ -7302,7 +7872,7 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
         }
       };
       const seen = /* @__PURE__ */ new Set();
-      for (const p of saved.pins || []) {
+      for (const p of saved2.pins || []) {
         const el2 = only(p.s);
         if (!el2 || seen.has(el2)) {
           Controller._lost++;
@@ -7311,8 +7881,8 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
         seen.add(el2);
         State.pins.push({ el: el2, id: p.id, kind: p.kind });
       }
-      if (saved.cur) {
-        const el2 = only(saved.cur);
+      if (saved2.cur) {
+        const el2 = only(saved2.cur);
         if (el2 && !seen.has(el2)) State.current = el2;
       }
       Render.schedule();
@@ -7460,6 +8030,10 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
     },
     removeRow(i, view = WebPanel.view()) {
       const row = Controller.rows(view)[i];
+      if (row && view === "mods" && row.mod) {
+        ModsApp.removeRow(row);
+        return;
+      }
       if (!row || !row.pins) return;
       row.pins.forEach((p) => {
         const k = State.pins.indexOf(p);
@@ -7490,8 +8064,8 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
     refreshBadge() {
       WebPanel.setBadgeControls(BadgeFace.groups());
     },
-    badgeControl(key) {
-      const [k, v] = key.split(":");
+    badgeControl(key2) {
+      const [k, v] = key2.split(":");
       const opt = BadgeFace.options().find((o) => o.key === k);
       if (!opt) return;
       const next = opt.values ? v : !Tools.setting(BadgeFace, k);
@@ -7503,7 +8077,7 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
   };
 
   // src/app/remote.js
-  function pack(p) {
+  function pack2(p) {
     return {
       id: p.id,
       kind: p.kind,
@@ -7626,25 +8200,25 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
      *  so the affects-driven sweep invalidation and the redraw happen exactly
      *  as they do for a person. The index resolves against rows('settings'),
      *  the standing rule for every row callback. */
-    set([owner, key, value]) {
+    set([owner, key2, value]) {
       const rows = Controller.rows("settings");
-      const i = rows.findIndex((r) => r.opt && r.tool.id === owner && r.opt.key === key);
-      if (i < 0) throw new Error(`no setting ${owner}.${key} — state lists them`);
+      const i = rows.findIndex((r) => r.opt && r.tool.id === owner && r.opt.key === key2);
+      if (i < 0) throw new Error(`no setting ${owner}.${key2} — state lists them`);
       const row = rows[i];
-      let raw;
+      let raw2;
       if (row.opt.type === "number") {
         if (!Settings.valid(row.opt, value)) {
-          throw new Error(`${owner}.${key} takes a number` + (row.opt.min != null || row.opt.max != null ? ` from ${row.opt.min ?? "-∞"} to ${row.opt.max ?? "∞"}` : ""));
+          throw new Error(`${owner}.${key2} takes a number` + (row.opt.min != null || row.opt.max != null ? ` from ${row.opt.min ?? "-∞"} to ${row.opt.max ?? "∞"}` : ""));
         }
-        raw = value;
+        raw2 = value;
       } else if (row.opt.type === "toggle") {
-        raw = !!value;
+        raw2 = !!value;
       } else {
-        raw = row.control.values.indexOf(value);
-        if (raw < 0) throw new Error(`${owner}.${key} takes one of: ${row.opt.values.join(", ")}`);
+        raw2 = row.control.values.indexOf(value);
+        if (raw2 < 0) throw new Error(`${owner}.${key2} takes one of: ${row.opt.values.join(", ")}`);
       }
-      Controller.changeRow(i, raw, "settings");
-      return { owner, key, value: Tools.setting(row.tool, key) };
+      Controller.changeRow(i, raw2, "settings");
+      return { owner, key: key2, value: Tools.setting(row.tool, key2) };
     },
     /** Pin by selector. Reaches what a click cannot, the way the lasso does:
      *  it asks the DOM, not the hit test. */
@@ -7652,7 +8226,7 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
       const el2 = select(selector);
       Controller.pinMany([el2]);
       const p = State.pins.find((x) => x.el === el2);
-      return p ? pack(p) : null;
+      return p ? pack2(p) : null;
     },
     unpin([which]) {
       const p = typeof which === "number" ? State.pins.find((x) => x.id === which) : State.pins.find((x) => x.el === select(which));
@@ -7661,7 +8235,7 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
       return { removed: p.id, pins: State.pins.length };
     },
     pins() {
-      return State.pins.filter((p) => document.contains(p.el)).map(pack);
+      return State.pins.filter((p) => document.contains(p.el)).map(pack2);
     },
     /** A click, as a hand makes one — so whatever is armed answers, and a
      *  modifier means what it means at the keyboard. */
@@ -7715,6 +8289,31 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
     clear() {
       WebPanel.onClear?.();
       return { pins: State.pins.length };
+    },
+    /* ---- MODS. The same functions the panel's Mods list calls: a row's ✕ is
+       ModsApp.remove, which is what mod_remove is. Authoring has no button
+       yet, so preview and save are the AI's. They are still the person's to
+       see (the chip says MOD n+1 while a preview is on trial) and theirs to
+       undo (every row has its ✕). */
+    /** The mods on this page and on the rest of this site, any this build
+     *  refused, and the vocabulary a mod is held to. Call it before drafting. */
+    mods() {
+      return ModsApp.list();
+    },
+    /** Paint a mod on the real page without keeping it. Refused, with every
+     *  reason, if the grammar does not admit it. */
+    mod_preview([doc]) {
+      return ModsApp.preview(doc);
+    },
+    /** Keep a mod for this site: the one given, or the one on trial. */
+    mod_save([doc]) {
+      return ModsApp.save(doc);
+    },
+    mod_discard() {
+      return ModsApp.discard();
+    },
+    mod_remove([id]) {
+      return ModsApp.remove(id);
     }
   };
   var Driver = {
@@ -7749,9 +8348,9 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
     /** The command finished. Its name RESTS for a moment rather than
      *  vanishing: most of these take a millisecond, and a chip that blinks
      *  through eleven commands tells the person nothing about any of them. */
-    done(cmd, ok, ms) {
+    done(cmd, ok2, ms) {
       Driver.busy = false;
-      Driver.recent.unshift({ cmd, ok: !!ok, ms });
+      Driver.recent.unshift({ cmd, ok: !!ok2, ms });
       Driver.recent.length = Math.min(Driver.recent.length, CONFIG.AI.RECENT);
       Driver.show();
       clearTimeout(Driver._hold);
@@ -7860,6 +8459,14 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
     Controller.refreshBadge();
     Controller.loadTools();
     Interactions.install(Controller);
+    WebPanel.onModsOpen = () => {
+      if (!State.enabled) Controller.setPower(true);
+      WebPanel.toggleList(true, "mods");
+    };
+    ModsApp.onChange = () => {
+      if (WebPanel.isListOpen() && WebPanel.view() === "mods") Controller.refreshList();
+    };
+    ModsApp.init();
     Controller.restorePins();
     Controller.setPower(Store.get(`${CONFIG.POWER_KEY}:${location.origin}`) === "1");
     Updates.schedule();

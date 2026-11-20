@@ -73,6 +73,17 @@ the list.
 | `findings` | `[]` | the same, without sweeping |
 | `report` | `[]` | the report text |
 | `clear` | `[]` | `{pins: 0}` |
+| `mods` | `[]` | `{page, mods:[{id, label, where, preview, rules:[{target, state, matches?}]}], elsewhere, refused, vocabulary}` |
+| `mod_preview` | `[doc]` | that mod's status — painted, not kept; refused with every reason if the grammar does not admit it |
+| `mod_save` | `[doc?]` | `{saved, here, status?}` — the doc given, or the one on trial |
+| `mod_discard` | `[]` | `{discarded}` |
+| `mod_remove` | `[id]` | `{removed}` |
+
+A mod document is `{format: 1, id, label, description?, where: {path}, rules: [{target, set}]}`.
+`target` is a selector that must name exactly ONE page element; a rule whose target names
+none (`missing`) or several (`ambiguous`) is not painted. `set` maps property names to values,
+and both are held to the vocabulary `mods` returns. Mods are kept per origin, in the browser
+only, and painted on every visit whether or not the overlay is on.
 
 Coordinates are CSS pixels from the viewport's top-left. `rect` is
 `{x, y, w, h}` in the same space.

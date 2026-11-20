@@ -284,6 +284,16 @@ const IMPORT_RULES = [
   ['ui never imports app',
    (f, to) => f.startsWith('ui/') && to.startsWith('app/'),
    'ui fires callbacks; app decides what they mean'],
+  /* MODS is the one layer that WRITES the page. It stands on core alone and
+     is reached only through app/mods.js, so every door into it (the bar's
+     chip, the side panel's list, the AI's mod_* commands) is one code path,
+     and nothing that only READS the page can start writing it by import. */
+  ['mods imports only core',
+   (f, to) => f.startsWith('mods/') && !(to.startsWith('core/') || to.startsWith('mods/')),
+   'the mods layer is driven: it takes what it is handed and calls nothing above core'],
+  ['only app reaches mods',
+   (f, to) => to.startsWith('mods/') && !(f.startsWith('mods/') || f.startsWith('app/')),
+   'a tool, a service or the panel that imports mods/ could write the page behind every door'],
 ];
 for (const [name, bad, why] of IMPORT_RULES) {
   const hits = [];
@@ -331,6 +341,10 @@ const LAYERS = [
   // would drift into being a tool that simply has no button.
   ['subjects/', /\bPanel\.|\bList\.|\bRender\.|\bController\.|\bSettings\.|defineTool\(/,
    'A SUBJECT is measurement plus settings — it is called, and calls nothing back'],
+  // MODS writes the page and is driven through app/mods.js; it never reaches
+  // up to the panel or the controller, or the doors would stop being one path
+  ['mods/', /\bPanel\.|\bList\.|\bRender\.|\bController\.|\bSettings\.|\bModsApp\.|defineTool\(/,
+   'MODS binds, paints and keeps — it is driven, and calls nothing back'],
 ];
 for (const [dir, pattern, why] of LAYERS) {
   const hits = walk().filter((f) => f.startsWith(dir) && pattern.test(strip(read(f))));

@@ -33,6 +33,7 @@ import { Settings } from '../services/settings/index.js';
 import { Report } from '../services/report/index.js';
 import { Sweep } from '../services/findings/index.js';
 import { Controller } from './controller.js';
+import { ModsApp } from './mods.js';
 
 /** One pin, as data a reader can locate it by. */
 function pack(p) {
@@ -236,6 +237,23 @@ const commands = {
     WebPanel.onClear?.();
     return { pins: State.pins.length };
   },
+
+  /* ---- MODS. The same functions the panel's Mods list calls: a row's ✕ is
+     ModsApp.remove, which is what mod_remove is. Authoring has no button
+     yet, so preview and save are the AI's. They are still the person's to
+     see (the chip says MOD n+1 while a preview is on trial) and theirs to
+     undo (every row has its ✕). */
+
+  /** The mods on this page and on the rest of this site, any this build
+   *  refused, and the vocabulary a mod is held to. Call it before drafting. */
+  mods() { return ModsApp.list(); },
+  /** Paint a mod on the real page without keeping it. Refused, with every
+   *  reason, if the grammar does not admit it. */
+  mod_preview([doc]) { return ModsApp.preview(doc); },
+  /** Keep a mod for this site: the one given, or the one on trial. */
+  mod_save([doc]) { return ModsApp.save(doc); },
+  mod_discard() { return ModsApp.discard(); },
+  mod_remove([id]) { return ModsApp.remove(id); },
 };
 
 /**

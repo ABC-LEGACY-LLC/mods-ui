@@ -63,6 +63,25 @@
        past it, U.selectorOf climbs only while the address still names more
        than the one element it was written for. */
     SELECTOR_DEPTH: 3,
+    /* MODS: the layer that WRITES the page (src/mods/). A mod is stored per
+       ORIGIN, in this browser only, and painted whether or not the overlay
+       is switched on: a page someone chose to change must look changed on
+       every visit, and the bar's chip is what admits it. The limits are the
+       grammar's bounds. A value past one is refused and the refusal names
+       the bound; it is never quietly pulled back. */
+    MODS: {
+      KEY: '__debug_overlay_mods',
+      STYLE_ID: '__debug-overlay-mods',
+      ATTR: 'data-debug-overlay-mod',
+      MAX_RULES: 50,        // rules in one mod
+      MAX_PROPS: 24,        // declarations in one rule
+      MAX_TARGET: 300,      // characters in one target address
+      MAX_VALUE: 200,       // characters in one value
+      MAX_FAMILIES: 8,      // faces in one font stack
+      LABEL: 40, DESCRIPTION: 160,
+      PX: 4000, EM: 250, PCT: 1000,   // the largest length a mod may write, per unit family
+      REBIND_MS: 250,       // a re-rendered page is re-bound at most this often
+    },
     TOOLS_KEY: '__debug_overlay_tools',
     SETTINGS_KEY: '__debug_overlay_settings',
     // Which tool ids this install has already met. Without it a saved armed

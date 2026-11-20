@@ -57,6 +57,7 @@ const STATE = {
                                   // dropped the controls this panel already carries
         driver: null,             // ({live, busy, cmd, n, recent}) — an AI session
                                   // driving this page, and what it is doing now
+        mods: null,               // ({n, preview, missed}) — mods painting this page
         bye: null,                // the page is unloading — expect a reconnect
 };
 

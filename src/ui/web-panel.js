@@ -67,6 +67,10 @@ import { List } from './list.js';
            OFF is exactly when a person needs to be told, and it can switch
            the overlay on itself. role=status so it is announced, not mimed. -->
       <span class="debug-overlay-ai" data-ai role="status" aria-live="polite">AI</span>
+      <!-- WHAT CHANGES THIS PAGE. Shown only while a mod paints it, and not
+           .whenOn either: mods apply with the overlay off, and a page that
+           looks different because of us has to say so even then. -->
+      <button class="debug-overlay-mods" data-mods data-view="mods">MOD</button>
       <!-- THE STATUS SIDE, shown only while the side panel is driving. Both
            are read-outs: nothing here is a control, because the controls are
            two feet away in the panel and a second copy of them is what made
@@ -173,6 +177,8 @@ import { List } from './list.js';
       onUpdateMenu: null,
       onClear: null, onListOpen: null, onRowActivate: null, onRowRemove: null,
       onSweep: null, onRowChange: null,
+      // the mods chip: boot decides what opening the list needs (power first)
+      onModsOpen: null,
       /* The panel repeats what it is told, to whoever asks — the same
          announce-and-let-boot-decide shape as Render.onPinsPruned. This file
          never learns who listens; today it is the side panel bridge, mirroring
@@ -426,6 +432,28 @@ import { List } from './list.js';
        * (app/remote.js), which is the only thing that knows — and the same
        * call announces to the side panel, so the two faces cannot disagree.
        */
+      /**
+       * How many mods paint this page, whether one is on trial, and how many
+       * rules found no element. A read-out first, and the door to the list.
+       * The count is what the person did not have to remember: a page that
+       * looks different because of a mod they made last week.
+       */
+      setMods(m) {
+        const b = el.querySelector('[data-mods]');
+        const n = (m && m.n) || 0;
+        const trial = !!(m && m.preview);
+        const missed = (m && m.missed) || 0;
+        b.classList.toggle('debug-overlay-live', n > 0 || trial);
+        b.classList.toggle('debug-overlay-busy', trial);
+        b.classList.toggle('debug-overlay-short', missed > 0);
+        b.textContent = trial ? `MOD ${n}+1` : `MOD ${n}`;
+        b.title = (trial ? 'A mod is being previewed here, not saved. ' : '') +
+          `${n} kept mod${n === 1 ? '' : 's'} change${n === 1 ? 's' : ''} this page` +
+          (missed ? ` · ${missed} rule${missed === 1 ? '' : 's'} found no element` : '') +
+          ' — click for the list';
+        b.setAttribute('aria-label', b.title);
+        api.onState?.('mods', m || null);
+      },
       setDriver(d) {
         const c = el.querySelector('[data-ai]');
         const live = !!(d && d.live);
@@ -543,6 +571,7 @@ import { List } from './list.js';
 
     el.querySelector('[data-c]').addEventListener('click', () => api.toggleList(undefined, 'pins'));
     el.querySelector('[data-settings]').addEventListener('click', () => api.toggleList(undefined, 'settings'));
+    el.querySelector('[data-mods]').addEventListener('click', () => api.onModsOpen?.());
     el.querySelector('[data-sweep]').addEventListener('click', () => api.onSweep?.());
     el.querySelector('[data-copy]').addEventListener('click', () => api.onCopy?.());
     el.querySelector('[data-clear]').addEventListener('click', () => api.onClear?.());

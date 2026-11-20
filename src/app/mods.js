@@ -1,0 +1,162 @@
+/* ======================================================================
+  MODS · APP — the doors into the mods layer
+
+     src/mods/ knows how to hold a mod to the grammar, keep it and paint it.
+     It knows nothing about the panel or the AI. This file is where the two
+     faces reach it. The bar's chip and the 'mods' list (panel and side
+     panel alike, through Controller.rows) and the AI door's mod_* commands
+     all land on the functions below. There is one code path, so the panel
+     and an AI cannot disagree about what is on the page.
+
+     Authoring is the AI's in this first slice: it drafts a document,
+     previews it on the real page, and saves it when the person agrees. The
+     PERSON's controls are the ones that must exist from day one: seeing
+     what changes this page, and taking any of it off. Both are on the
+     panel, and both work with no AI connected.
+
+     Mods apply whether or not the overlay is switched on. init() runs from
+     boot before power is restored, because a page someone chose to change
+     must look changed on every visit, not only while they are debugging it.
+   ====================================================================== */
+import { WebPanel } from '../ui/web-panel.js';
+import { Engine } from '../mods/engine.js';
+import { ModStore } from '../mods/store.js';
+import { validateMod, appliesOn } from '../mods/doc.js';
+import { describe } from '../mods/grammar.js';
+
+let refused = [];
+let elsewhere = 0;
+let route = null;
+
+function load() {
+  const { mods, refused: r } = ModStore.all();
+  refused = r;
+  route = location.pathname;
+  const here = mods.filter((m) => appliesOn(m, route));
+  elsewhere = mods.length - here.length;
+  Engine.watch(mods.length > 0 || refused.length > 0 || !!Engine.trial());
+  Engine.use(here);
+}
+
+function announce() {
+  const st = Engine.status();
+  WebPanel.setMods?.({
+    n: st.filter((m) => !m.preview).length,
+    preview: st.some((m) => m.preview),
+    missed: st.reduce((k, m) => k + m.rules.filter((r) => r.state !== 'bound').length, 0),
+  });
+  ModsApp.onChange?.();
+}
+
+/** A document as the author sent it, with `where` defaulted to THIS page:
+ *  the narrowest scope is the safe one to assume. */
+function prepared(raw) {
+  const doc = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...raw } : raw;
+  if (doc && typeof doc === 'object' && doc.where === undefined) doc.where = { path: location.pathname };
+  const v = validateMod(doc);
+  if (!v.ok) throw new Error(`mod refused — ${v.errors.join(' · ')}`);
+  return v.mod;
+}
+
+/** One mod's status as plain data: elements stay on the page. */
+const pack = (m) => ({
+  id: m.id, label: m.label, where: m.where, preview: m.preview,
+  rules: m.rules.map((r) => ({ target: r.target, state: r.state, ...(r.n ? { matches: r.n } : {}) })),
+});
+const statusOf = (id) => {
+  const m = Engine.status().find((x) => x.id === id);
+  return m ? pack(m) : null;
+};
+
+export const ModsApp = {
+  /** Wired by boot: the list should follow a change. */
+  onChange: null,
+
+  init() {
+    Engine.onChange = announce;
+    // a single-page app changes route without a reload; which mods apply
+    // depends on the path, so look again before every re-bind and on back/forward
+    Engine.onSettle = () => { if (location.pathname !== route) load(); };
+    addEventListener('popstate', () => Engine.onSettle());
+    load();
+  },
+
+  /** The 'mods' view: one row per mod painted here, then any this build
+   *  could not read. Activating a row pins the first element it changed. */
+  rows() {
+    const out = Engine.status().map((m) => {
+      const bound = m.rules.filter((r) => r.state === 'bound');
+      const lost = m.rules.filter((r) => r.state !== 'bound');
+      const why = lost.map((r) => (r.state === 'ambiguous' ? `${r.target} matches ${r.n}` : `${r.target} not found`));
+      const n = m.rules.length;
+      return {
+        tag: m.preview ? 'preview' : lost.length ? `${bound.length}/${n}` : 'on',
+        label: m.label,
+        detail: lost.length ? why.join(' · ')
+          : `${n} rule${n === 1 ? '' : 's'} · ${m.where.path === '*' ? 'whole site' : 'this page'}`,
+        accent: m.preview ? 'review' : lost.length ? 'warn' : undefined,
+        el: bound.length ? bound[0].el : undefined,
+        removable: true,
+        rmTitle: m.preview ? 'Discard this preview — nothing was saved'
+          : 'Remove this mod — the page goes back to how it was',
+        mod: m.id, preview: m.preview,
+      };
+    });
+    for (const r of refused) {
+      out.push({ tag: 'refused', label: r.id, detail: r.why, accent: 'error', inert: true,
+                 removable: true, rmTitle: 'Delete this mod — this build cannot read it', mod: r.id });
+    }
+    return out;
+  },
+  title() {
+    const n = Engine.status().filter((m) => !m.preview).length;
+    return { title: 'Mods',
+             detail: `${n} on this page` + (elsewhere ? ` · ${elsewhere} elsewhere on this site` : '') +
+                     ' · kept in this browser only' };
+  },
+  empty: () => (elsewhere
+    ? `No mod changes this page — ${elsewhere} change${elsewhere === 1 ? 's' : ''} other pages of this site.`
+    : 'No mod changes this page. An AI session can draft one; it is kept in this browser only.'),
+  /** The row's ✕: a preview is discarded, a kept mod is forgotten. */
+  removeRow(row) {
+    if (row.preview) ModsApp.discard();
+    else ModsApp.remove(row.mod);
+  },
+
+  /* ---- the AI door's commands land here ---- */
+  list: () => ({
+    page: location.origin + location.pathname,
+    mods: Engine.status().map(pack), elsewhere, refused,
+    vocabulary: describe(),
+  }),
+  preview(raw) {
+    const mod = prepared(raw);
+    Engine.watch(true);
+    Engine.preview(mod);
+    return statusOf(mod.id);
+  },
+  /** Keep a mod: the one given, or the one on trial. */
+  save(raw) {
+    const trial = Engine.trial();
+    const mod = raw !== undefined && raw !== null ? prepared(raw) : trial;
+    if (!mod) throw new Error('nothing to save — send a mod, or preview one first');
+    ModStore.put(mod);
+    if (trial && trial.id === mod.id) Engine.preview(null);
+    load();
+    const here = appliesOn(mod, location.pathname);
+    return { saved: mod.id, here, ...(here ? { status: statusOf(mod.id) } : {}) };
+  },
+  discard() {
+    const had = !!Engine.trial();
+    Engine.preview(null);
+    load();
+    return { discarded: had };
+  },
+  remove(id) {
+    const trial = Engine.trial();
+    if (trial && trial.id === id) Engine.preview(null);
+    const removed = ModStore.drop(id);
+    load();
+    return { removed };
+  },
+};

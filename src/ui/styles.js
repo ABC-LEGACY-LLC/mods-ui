@@ -304,6 +304,22 @@ import { CONFIG } from '../core/config.js';
     @keyframes debug-overlay-working {
       0%, 100% { opacity: 1; }
       50% { opacity: .55; } }
+    /* THE MODS CHIP — the AI chip's shape, because it answers the same kind
+       of question ("is something other than the page acting on this page?").
+       Accent, because a kept mod is something the person chose. Warn when a
+       rule found no element: the page changed and the mod did not fully land.
+       Info while a preview is on trial, which is in progress, not success. */
+    #__debug-overlay-bar .debug-overlay-mods { display: none; width: 44px; box-sizing: border-box;
+      padding: 2px 3px; margin: 0; border-radius: var(--debug-overlay-r-chip); text-align: center;
+      font-family: inherit; font-size: 9px; font-weight: 800; line-height: 1.4;
+      letter-spacing: .3px; cursor: pointer;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none;
+      color: var(--debug-overlay-accent); border: 1px solid var(--debug-overlay-accent); }
+    #__debug-overlay-bar .debug-overlay-mods.debug-overlay-live { display: block; }
+    #__debug-overlay-bar .debug-overlay-mods.debug-overlay-short {
+      color: var(--debug-overlay-warn); border-color: var(--debug-overlay-warn); }
+    #__debug-overlay-bar .debug-overlay-mods.debug-overlay-busy {
+      color: var(--debug-overlay-info); border-color: var(--debug-overlay-info); }
 
     /* hidden: the SIDE PANEL is presenting this state instead, so the web
        panel's bar steps aside — the BAR, not the overlay: pins, marks and

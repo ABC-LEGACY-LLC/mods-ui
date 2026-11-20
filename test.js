@@ -4462,6 +4462,177 @@ let remoteChecked = false;
   })();
 }
 
+console.log('\nA MOD IS DATA');
+/**
+ * The mods layer is the first thing here that WRITES the page, so it is held
+ * to more than the rest. A mod is a document; the grammar is the one place
+ * its text is believed; the engine owns every selector. Binding happens by
+ * address, exactly once, or not at all; a kept mod is painted on every
+ * visit, with the overlay off. Taking it off leaves the page as it was found.
+ * Driven through the AI door (the authoring path) and the panel (the
+ * person's path), because those are the two ways in.
+ */
+let modsChecked = false;
+{
+  const opts = { url: 'https://example.test/loads', pretendToBeVisual: true,
+                 runScripts: 'outside-only', virtualConsole: new VirtualConsole() };
+  const PAGE = '<header><div class="promo">Sale!</div></header>' +
+    '<main><table id="loads"><tbody><tr><td>1</td></tr></tbody></table>' +
+    '<ul><li class="item">a</li><li class="item">b</li></ul></main>';
+  const KEY = '__debug_overlay_mods:https://example.test';
+  const open = (carried = {}, door = false) => {
+    const w = new JSDOM(`<!doctype html><html><head></head><body>${PAGE}</body></html>`, opts).window;
+    for (const [k, v] of Object.entries(carried)) w.localStorage.setItem(k, v);
+    w.localStorage.setItem('__debug_overlay_seen', JSON.stringify(idsOnDisk));
+    let listener = null;
+    if (door) w.chrome = { runtime: { id: 'ext-1', onMessage: { addListener: (f) => { listener = f; } },
+                                      getManifest: () => ({ version: '0' }) } };
+    w.eval(source);
+    const ask = (cmd, args) => new Promise((resolve) => {
+      let answered = false;
+      const kept = listener({ type: 'debug-overlay-remote', cmd, args }, { id: 'ext-1' },
+                            (r) => { answered = true; resolve(r); });
+      if (!kept && !answered) resolve(undefined);
+    });
+    return { w, ask, $: (s) => w.document.querySelector(s),
+             chip: () => w.document.querySelector('#__debug-overlay-bar [data-mods]') };
+  };
+  const storageOf = (w) => {
+    const out = {};
+    for (let i = 0; i < w.localStorage.length; i++) out[w.localStorage.key(i)] = w.localStorage.getItem(w.localStorage.key(i));
+    return out;
+  };
+  const stampOf = (el) => (el && el.getAttribute('data-debug-overlay-mod')) || '';
+  const live = (p) => p.chip().classList.contains('debug-overlay-live');
+  const listRows = (p) => [...p.w.document.querySelectorAll('#__debug-overlay-list .debug-overlay-row')];
+  const tidy = { format: 1, id: 'tidy', label: 'Tidy loads', rules: [
+    { target: '#loads', set: { 'font-size': '13px', 'background-color': '#101820' } },
+    { target: '.promo', set: { display: 'none' } },
+    { target: 'li.item', set: { color: 'red' } },
+  ] };
+
+  (async () => {
+    try {
+      const a = open({}, true);
+      const r0 = await a.ask('mods', []);
+      ok('the door hands a model the vocabulary before it drafts anything',
+        r0 && r0.ok && r0.result.mods.length === 0 &&
+        r0.result.vocabulary.props['font-size'].kind === 'length',
+        JSON.stringify(r0).slice(0, 160));
+      ok('a page no mod touches shows no chip', !live(a), a.chip().className);
+
+      /* THE GRAMMAR IS THE BOUNDARY. A value that could close its
+         declaration, a function that reaches outside the value, a property
+         the vocabulary does not list, the overlay's own elements: each is
+         refused, by name, and nothing at all is painted. */
+      const evil = await a.ask('mod_preview', [{ format: 1, id: 'evil', label: 'Evil', rules: [
+        { target: '#loads', set: { 'background-color': 'red;} body{display:none' } },
+        { target: '#loads', set: { color: 'var(--brand)', 'font-family': 'x" ; } * { color: red' } },
+        { target: '.promo', set: { position: 'fixed', 'font-size': '99999px' } },
+        { target: '#__debug-overlay-bar', set: { display: 'none' } },
+      ] }]);
+      const why = (evil && evil.error) || '';
+      ok('a value that could close its declaration is refused, and the refusal names it',
+        evil && !evil.ok && /rules\[0\]\.set\.background-color/.test(why), why.slice(0, 200));
+      ok('…and so is one that reaches outside the value, or a face name that is not one',
+        /rules\[1\]\.set\.color/.test(why) && /rules\[1\]\.set\.font-family/.test(why), why.slice(0, 200));
+      ok('…and a property the vocabulary does not list, and a length past its bound',
+        /position is not a property a mod may set/.test(why) && /past 4000px/.test(why), why.slice(0, 260));
+      ok('…and the overlay\'s own elements, which are not the page\'s to change',
+        /rules\[3\]\.target: the overlay's own elements/.test(why), why.slice(0, 260));
+      ok('a refused mod paints NOTHING — not even its valid rules',
+        !a.$('#__debug-overlay-mods') && !a.w.document.querySelector('[data-debug-overlay-mod]'),
+        a.$('#__debug-overlay-mods')?.textContent || 'stamped elements remain');
+
+      /* PREVIEW: painted, bound by address, never kept. */
+      const pv = await a.ask('mod_preview', [tidy]);
+      const states = pv && pv.ok ? pv.result.rules.map((r) => r.state).join(' ') : JSON.stringify(pv);
+      ok('a preview binds each rule by address — once, or not at all',
+        states === 'bound bound ambiguous', states);
+      ok('…the bound element carries the engine\'s stamp, and the stylesheet selects the stamp',
+        /\btidy\.0\b/.test(stampOf(a.$('#loads'))) &&
+        /\[data-debug-overlay-mod~="tidy\.0"\] \{\n {2}font-size: 13px !important;/.test(a.$('#__debug-overlay-mods')?.textContent || ''),
+        stampOf(a.$('#loads')) + ' · ' + (a.$('#__debug-overlay-mods')?.textContent || '(no sheet)').slice(0, 120));
+      ok('…the address never becomes CSS — the sheet names stamps, not selectors',
+        !/#loads|\.promo|li\.item/.test(a.$('#__debug-overlay-mods')?.textContent || ''),
+        a.$('#__debug-overlay-mods')?.textContent.slice(0, 160));
+      ok('…an address that names two elements paints neither',
+        [...a.w.document.querySelectorAll('li.item')].every((li) => !stampOf(li)),
+        [...a.w.document.querySelectorAll('li.item')].map(stampOf).join(' | '));
+      ok('…and the page actually changes', a.w.getComputedStyle(a.$('.promo')).display === 'none',
+        a.w.getComputedStyle(a.$('.promo')).display);
+      ok('a preview is admitted on the bar, and is not kept',
+        live(a) && a.chip().textContent === 'MOD 0+1' && !a.w.localStorage.getItem(KEY),
+        `${a.chip().textContent} · stored: ${a.w.localStorage.getItem(KEY)}`);
+
+      /* SAVE: kept for this origin, in this browser, and said so. */
+      const sv = await a.ask('mod_save', []);
+      ok('saving keeps the mod on trial for this site',
+        sv && sv.ok && sv.result.saved === 'tidy' && sv.result.here === true &&
+        /"id":"tidy"/.test(a.w.localStorage.getItem(KEY) || ''), JSON.stringify(sv).slice(0, 160));
+      ok('the chip counts it, and says a rule did not land',
+        a.chip().textContent === 'MOD 1' && a.chip().classList.contains('debug-overlay-short') &&
+        /1 rule found no element/.test(a.chip().title), `${a.chip().textContent} · ${a.chip().title}`);
+      const away = await a.ask('mod_save', [{ format: 1, id: 'away', label: 'Elsewhere',
+        where: { path: '/other' }, rules: [{ target: 'main', set: { gap: '8px' } }] }]);
+      ok('a mod for another page is kept, not painted here, and counted as elsewhere',
+        away && away.ok && away.result.here === false && !stampOf(a.$('main')) &&
+        (await a.ask('mods', [])).result.elsewhere === 1, JSON.stringify(away).slice(0, 160));
+      const carried = storageOf(a.w);
+      a.w.close();
+
+      /* THE NEXT VISIT: painted before anyone switches the overlay on. A
+         page someone chose to change looks changed, and the bar admits it. */
+      const stored = JSON.parse(carried[KEY]);
+      stored.push({ format: 1, id: 'old', label: 'Old', where: { path: '*' },
+                    rules: [{ target: '#loads', set: { position: 'fixed' } }] });
+      carried[KEY] = JSON.stringify(stored);
+      const b = open(carried);
+      ok('a kept mod is painted on the next visit, with the overlay OFF',
+        /\btidy\.0\b/.test(stampOf(b.$('#loads'))) &&
+        b.$('#__debug-overlay-bar [data-st]').textContent === 'OFF' && live(b),
+        `${stampOf(b.$('#loads'))} · ${b.$('#__debug-overlay-bar [data-st]').textContent} · ${b.chip().className}`);
+
+      /* A PAGE THAT RE-RENDERS throws the stamped element away; the engine
+         binds the new one, without a reload. */
+      const fresh = b.w.document.createElement('table');
+      fresh.id = 'loads';
+      b.$('#loads').replaceWith(fresh);
+      await new Promise((r) => setTimeout(r, 450));
+      ok('a re-rendered element is bound again, without a reload',
+        /\btidy\.0\b/.test(stampOf(b.$('#loads'))), stampOf(b.$('#loads')) || '(not stamped)');
+
+      /* THE PERSON'S CONTROLS need no AI: the chip opens the list, every mod
+         is a row, a mod this build cannot read is carried and shown, and ✕
+         takes a mod off. */
+      b.chip().dispatchEvent(new b.w.MouseEvent('click', { bubbles: true }));
+      const rows = listRows(b);
+      const tidyRow = rows.find((r) => /Tidy loads/.test(r.textContent));
+      ok('the chip opens the Mods list — switching the overlay on to show it',
+        !!tidyRow && b.$('#__debug-overlay-bar [data-st]').textContent === 'ON',
+        rows.map((r) => r.textContent).join(' | ') || '(no rows)');
+      ok('…a row says which rule did not land, and why',
+        /2\/3/.test(tidyRow?.textContent || '') && /li\.item matches 2/.test(tidyRow?.textContent || ''),
+        tidyRow?.textContent || '(no row)');
+      ok('…and a stored mod this build refuses is shown, and carried rather than dropped',
+        rows.some((r) => /refused/.test(r.textContent) && /position is not a property/.test(r.textContent)) &&
+        JSON.parse(b.w.localStorage.getItem(KEY)).length === 3,
+        rows.map((r) => r.textContent).join(' | '));
+      tidyRow.querySelector('.debug-overlay-rm').dispatchEvent(new b.w.MouseEvent('click', { bubbles: true }));
+      const left = JSON.parse(b.w.localStorage.getItem(KEY) || '[]').map((d) => d.id).join(' ');
+      ok('✕ takes the mod off: no stamp, no sheet, and only that mod forgotten',
+        !b.w.document.querySelector('[data-debug-overlay-mod]') && !b.$('#__debug-overlay-mods') &&
+        left === 'away old', `kept: ${left} · sheet: ${!!b.$('#__debug-overlay-mods')}`);
+      ok('…and the page is as it was found', b.w.getComputedStyle(b.$('.promo')).display !== 'none',
+        b.w.getComputedStyle(b.$('.promo')).display);
+      b.w.close();
+    } catch (e) {
+      ok('the mods block ran to the end', false, String((e && e.stack) || e));
+    }
+    modsChecked = true;
+  })();
+}
+
 console.log('\nONE SESSION, ONE TOKEN, ONE BROWSER');
 /**
  * The MCP server (mcp/index.js), end to end: a real child process on a real
@@ -4530,6 +4701,10 @@ let mcpChecked = false;
       ok('tools/list carries the door\'s vocabulary as typed tools',
         ['session', 'state', 'arm', 'set', 'pin', 'drag', 'point', 'audit', 'report'].every((x) => names.includes(x)),
         names.join(' '));
+      ok('…and the mods layer\'s doors, removal marked destructive',
+        ['mods', 'mod_preview', 'mod_save', 'mod_discard', 'mod_remove'].every((x) => names.includes(x)) &&
+        ((list.result.tools.find((t) => t.name === 'mod_remove') || {}).annotations || {}).destructiveHint === true,
+        names.filter((x) => /^mod/.test(x)).join(' ') || '(no mod tools)');
       ok('…each with a description an AI can act on and a schema',
         ((list.result && list.result.tools) || []).every((t) => t.description.length > 40 && t.inputSchema),
         '(a bare name is not a tool)');
@@ -5786,7 +5961,7 @@ console.log('\nINTERACTION PERFORMANCE');
 }
 
 whenPainted(() => perfChecked && sidePanelChecked && storageChecked && updaterRan &&
-                  settleChecked && capChecked && remoteChecked && mcpChecked &&
+                  settleChecked && capChecked && remoteChecked && mcpChecked && modsChecked &&
                  
                   window.document.querySelector('#__debug-overlay-root .debug-overlay-flag') &&
                   w3.document.querySelector('#__debug-overlay-root .debug-overlay-badge'), () => {

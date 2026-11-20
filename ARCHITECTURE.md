@@ -446,6 +446,7 @@ trigger enforces itself.
 | `services/` | the four collectors — `badge/`, `findings/`, `report/`, `settings/` — never edited when a component is added |
 | `ui/` | the panel machinery: bar, popover, controls, renderer, placement, styles, dom |
 | `core/`, `app/` | glue — state, config, utils, geometry, the registry; interactions, controller, boot |
+| `mods/` | the layer that WRITES the page: grammar, document, engine, store. Stands on core alone and is reached only through `app/mods.js` |
 
 `src/` is real ES modules: execution order is the import graph, `boot.js` is
 the entry, and `build.js` (esbuild) generates `src/manifest.js` — side-effect
@@ -471,6 +472,17 @@ tool; a tool must be worth arming alone (one of `badge`/`compact`/`draw`/
 `listRows`/`intercept`); a rule must `draw` where its findings are; every
 option declares `affects:` as a quoted literal; subjects never call back;
 layers hold one-way; every hook in `HOOKS` has a consumer in core.
+
+## The layer that writes
+
+Every surface above describes the page. `src/mods/` changes it. A mod is a
+document held to a closed grammar (`mods/grammar.js`), bound to the page by
+ADDRESS (exactly one element, or the rule is `missing`/`ambiguous` and not
+painted), and painted through a stamp the engine owns, so no text from a mod
+becomes a selector. Kept mods are painted on every visit, with the overlay on
+or off, and the bar's MOD chip says so. `app/mods.js` is the single door the
+chip, the Mods list and the AI's `mod_*` commands go through. CLAUDE.md's "The
+layer that writes" section has the rules.
 
 ## Open, deliberately
 

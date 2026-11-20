@@ -969,6 +969,54 @@ it runs every frame, and both `labelOf` and the rect cost real work. The
 badge says the same thing better, on the element itself; what it cannot do
 is hold still, which is the entire case for spending bar space on it.
 
+## The layer that writes — mods
+
+Everything above READS the page. `src/mods/` WRITES it, which is where this
+project is heading: a person keeps their own version of a page they use, in
+their own browser, with no access to the site's server. It is held to more
+than the rest of the codebase, and each rule here is a test in `A MOD IS DATA`
+that was checked by breaking it.
+
+- **A mod is a document.** `{format: 1, id, label, where: {path}, rules:
+  [{target, set}]}`, in `mods/doc.js`. Fields the engine does not read are
+  refused, not ignored. One bad value refuses the whole mod, because keeping
+  nine-tenths of what was previewed is not what the person decided.
+- **`mods/grammar.js` is the one place a mod's text is believed.** Every kind
+  is an anchored pattern over a closed character set, and none of them admits
+  `;` `{` `}` `\` `@` `!` or a nested `(`. So no value can close its
+  declaration, reach for `url()` or `var()`, or add `!important` itself. Where
+  the browser can be asked (`CSS.supports`), it has the last word. **Adding a
+  property to `PROPS` is a decision**: it widens what an AI may do to someone's
+  page. `position`, `transform`, `content`, `background-image` and anything that
+  takes a URL are out on purpose. Escalate before adding them.
+- **The engine owns every selector.** A rule's `target` is an ADDRESS (the
+  kind `U.selectorOf` writes): it is looked up, never written into CSS. It
+  binds only when it names exactly one page element. `missing` and `ambiguous`
+  are shown on the panel and not painted. The bound element is stamped
+  (`CONFIG.MODS.ATTR`) and the sheet selects the stamp, with `!important`,
+  later mods winning.
+- **Painted whatever power says.** `ModsApp.init()` runs from boot before power
+  is restored, so a page someone chose to change looks changed on every visit.
+  The bar's MOD chip admits it even with the overlay off: a page that looks
+  different because of us must say so.
+- **Kept per origin, in this browser only**, through Store, so on
+  `chrome.storage`. A stored mod this build refuses is CARRIED, not pruned,
+  and shown as a `refused` row, because an update must not take anything
+  away.
+- **One code path.** `app/mods.js` is the only door: the chip, the Mods list
+  (bar and side panel, through `Controller.rows('mods')`) and the AI's `mod_*`
+  commands all land on it. `audit.js` holds this: mods imports only core, and
+  only app reaches mods.
+- **A re-render is not a reload.** One MutationObserver, live while the
+  origin has any mod, re-binds at most every `CONFIG.MODS.REBIND_MS`. It is a
+  throttle, because a live dashboard would starve a debounce for ever.
+
+Authoring is the AI's in this slice (preview, then save once the person
+agrees). The person's controls exist from day one: the chip, the list, a ✕
+on every row, all working with no AI connected. Still to come: authoring on
+the panel, ZIP export, and applying before first paint (`document_start`,
+deferred until the flash can be measured).
+
 ## Escalate to the human instead of guessing
 - A change that would require relaxing an audit rule.
 - Anything touching the manifest's matches or permissions, or the update URLs.

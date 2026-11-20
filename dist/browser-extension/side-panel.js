@@ -37,6 +37,8 @@
     driver: null,
     // ({live, busy, cmd, n, recent}) — an AI session
     // driving this page, and what it is doing now
+    mods: null,
+    // ({n, preview, missed}) — mods painting this page
     bye: null
     // the page is unloading — expect a reconnect
   };
@@ -134,10 +136,12 @@
   };
 
   // browser-extension-source/side-panel/side-panel.js
-  var VERSION = "3.8.203";
+  var VERSION = "3.8.204";
   var $ = (s) => document.querySelector(s);
   var body = document.body;
   var IC = {
+    mods: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/></svg>',
+    // lucide 'puzzle' (ISC)
     power: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>',
     sweep: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
     copy: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
@@ -161,7 +165,8 @@
     ["[data-upd]", IC.refresh],
     ['[data-view="findings"]', IC.sweep],
     ['[data-view="pins"]', IC.pin],
-    ['[data-view="settings"]', IC.gear]
+    ['[data-view="settings"]', IC.gear],
+    ['[data-view="mods"]', IC.mods]
   ])
     putIcon($(sel + " .ic"), ic);
   putIcon($("#optBtn"), IC.gear);
@@ -454,6 +459,13 @@
     count([n]) {
       $("[data-c]").textContent = n ? String(n) : "";
       $('#views [data-view="pins"] .n').textContent = n ? String(n) : "";
+    },
+    /* the mods painting this page: the count on the Mods view button, with a
+       "+1" while one is on trial, so the side panel admits a changed page the
+       way the bar's chip does */
+    mods([m]) {
+      const n = m && m.n || 0;
+      $('#views [data-view="mods"] .n').textContent = m && m.preview ? `${n}+1` : n ? String(n) : "";
     },
     swept([v, n]) {
       const b = $("[data-sweep]");

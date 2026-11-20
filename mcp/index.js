@@ -278,6 +278,37 @@ const TOOLS = [
     description: 'DESTRUCTIVE: clears EVERY pin — the person\'s as well as yours — and the last audit\'s ' +
       'marks. Ask before calling it; to remove only what you placed, use unpin.',
     inputSchema: obj({}), annotations: WIPE, run: () => call('clear') },
+
+  /* MODS — the layer that WRITES the page. A mod is a JSON document held to
+     a closed grammar: the AI drafts it, previews it on the real page, and
+     saves it only once the person has agreed to keep it. */
+  { name: 'mods',
+    description: 'The mods changing this page (each rule bound / missing / ambiguous), how many change other ' +
+      'pages of this site, any stored mod this build refused, and the VOCABULARY a mod is held to: every ' +
+      'property it may set, its kind, accepted words and bounds. Call it before drafting a mod. Read-only.',
+    inputSchema: obj({}), annotations: READS, run: () => call('mods') },
+  { name: 'mod_preview',
+    description: 'Paint a mod on the real page WITHOUT keeping it, replacing any mod with the same id while it ' +
+      'is on trial. The document: {"format":1, "id":"compact-table", "label":"Compact table", ' +
+      '"where":{"path":"/loads"} (or "*" for the whole site; defaults to this page), "rules":[{"target":' +
+      '"<CSS selector naming exactly ONE element — use a selector from report or pins>", "set":{"font-size":' +
+      '"13px", "display":"none", …}}]}. Values are refused unless the vocabulary from `mods` admits them; no ' +
+      'url(), var() or anything else that reaches outside the value. Returns each rule\'s binding: a target ' +
+      'that matches no element or several is NOT painted — fix the address, do not widen it. Show the ' +
+      'person, then save or discard.',
+    inputSchema: obj({ mod: { type: 'object' } }, ['mod']), annotations: ACTS,
+    run: (a) => call('mod_preview', [a.mod]) },
+  { name: 'mod_save',
+    description: 'Keep a mod for this site, in this browser only: the document given, or the one on trial if ' +
+      'none is given. It is painted on every visit from then on, whether or not the overlay is on, and the ' +
+      'bar shows a MOD chip with the count. Save only what the person has agreed to keep.',
+    inputSchema: obj({ mod: { type: 'object' } }), annotations: ACTS, run: (a) => call('mod_save', [a.mod]) },
+  { name: 'mod_discard', description: 'Take the mod on trial off the page. Nothing kept is touched.',
+    inputSchema: obj({}), annotations: ACTS, run: () => call('mod_discard') },
+  { name: 'mod_remove',
+    description: 'DESTRUCTIVE: forget a kept mod by id — the page goes back to how it was. The person may have ' +
+      'kept it themselves; ask before removing one you did not just save.',
+    inputSchema: obj({ id: str }, ['id']), annotations: WIPE, run: (a) => call('mod_remove', [a.id]) },
 ];
 
 /* ---- MCP over stdio: newline-delimited JSON-RPC 2.0 ------------------- */

@@ -8,6 +8,7 @@ import { U } from '../core/utils.js';
 import { Menu } from '../ui/menu.js';
 import { WebPanel } from '../ui/web-panel.js';
 import { Render } from '../ui/renderer.js';
+import { ModsApp } from './mods.js';
   /* ======================================================================
     CONTROLLER — the only glue
      ====================================================================== */
@@ -115,7 +116,8 @@ import { Render } from '../ui/renderer.js';
     rows(view) {
       const body = view === 'settings' ? Settings.rows()
         : Controller.toolOf(view) ? Settings.rowsFor(Controller.toolOf(view))
-          : view === 'findings' ? Controller.findingRows() : Controller.pinList();
+          : view === 'findings' ? Controller.findingRows()
+            : view === 'mods' ? ModsApp.rows() : Controller.pinList();
       // Only when there IS a body: List shows its empty state on rows.length
       // === 0, and a title alone would suppress the one sentence that explains
       // why the view is empty.
@@ -142,6 +144,7 @@ import { Render } from '../ui/renderer.js';
     toolOf: (view) => (String(view || '').startsWith('tool:') ? view.slice(5) : null),
 
     viewTitle(view, body) {
+      if (view === 'mods') return ModsApp.title();
       const owned = Controller.toolOf(view);
       if (owned) {
         const t = Tools.byId(owned);
@@ -247,6 +250,7 @@ import { Render } from '../ui/renderer.js';
     emptyFor(view) {
       if (Controller.toolOf(view)) return 'This one has nothing to configure.';
       if (view === 'settings') return 'No tool has anything to configure.';
+      if (view === 'mods') return ModsApp.empty();
       if (view !== 'findings') {
         /* The standing instruction assumes a keeper is armed. With every
            keeper off, Shift+click cannot pin — a real user armed the grouping
@@ -546,6 +550,9 @@ import { Render } from '../ui/renderer.js';
          RENDERED, and that array now carries a title row. Indexing a different
          list is how ✕ removed the wrong pin before. */
       const row = Controller.rows(view)[i];
+      // a mod row's ✕ takes the mod off the page — resolved against the
+      // same rows(view) the panel rendered, like every other row
+      if (row && view === 'mods' && row.mod) { ModsApp.removeRow(row); return; }
       if (!row || !row.pins) return;
       row.pins.forEach((p) => {
         const k = State.pins.indexOf(p);

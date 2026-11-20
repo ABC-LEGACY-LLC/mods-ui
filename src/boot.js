@@ -20,7 +20,8 @@ import { Updates } from './app/updates.js';
 import { Controller } from './app/controller.js';
 import { Settings } from './services/settings/index.js';
 import { CONFIG } from './core/config.js';
-import { Store } from './core/state.js';
+import { Store, State } from './core/state.js';
+import { ModsApp } from './app/mods.js';
 
 /* Everything below runs as one synchronous sequence — except that under the
    EXTENSION gate it starts one tick late: chrome.storage is async-only, so
@@ -80,6 +81,18 @@ Settings.load();
 Controller.refreshBadge();   // the 🏷 members show the values just loaded
 Controller.loadTools();
 Interactions.install(Controller);
+/* THE MODS LAYER paints before power is restored, and whatever power says:
+   a page someone chose to change looks changed on every visit, and the
+   bar's chip admits it even with the overlay off. Opening the list needs
+   the panel, so the chip switches the overlay on first. */
+WebPanel.onModsOpen = () => {
+  if (!State.enabled) Controller.setPower(true);
+  WebPanel.toggleList(true, 'mods');
+};
+ModsApp.onChange = () => {
+  if (WebPanel.isListOpen() && WebPanel.view() === 'mods') Controller.refreshList();
+};
+ModsApp.init();
 /* THE SESSION SURVIVES THE REFRESH. Power is restored per origin, and the
    pins come back by selector — resolved against the page that exists NOW,
    with losses counted rather than hidden. Restored before the first paint,
