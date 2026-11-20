@@ -484,6 +484,26 @@ or off, and the bar's MOD chip says so. `app/mods.js` is the single door the
 chip, the Mods list and the AI's `mod_*` commands go through. CLAUDE.md's "The
 layer that writes" section has the rules.
 
+## Who drafts a mod — the chat, on the person's key
+
+The side panel's "Change this page" chat (`side-panel/ai/`) is a client of the
+AI door, not a door of its own. Its loop runs in the side panel, because its
+tools are the live page. It calls the Messages API with the person's own key
+and reaches the page with the door's commands, marked `via: 'chat'`: two
+reads (`mods`, `page`) and two that paint without keeping (`mod_preview`,
+`mod_discard`). Keeping is a card button the person presses. It travels over
+the bridge like every other side-panel click (`modDecide` → `ModsApp.decide`),
+so the page, not the chat, decides whether that preview is still the one on
+trial.
+
+    person ──▶ chat (side panel) ──▶ api.anthropic.com
+                 │   ▲                      │
+                 │   └── tool_use ◀─────────┘
+                 ▼
+         page's AI door (remote.js, via: chat) ──▶ ModsApp.preview ──▶ Engine
+                 │
+    Keep ──▶ bridge (modDecide) ──▶ ModsApp.decide ──▶ ModStore
+
 ## Open, deliberately
 
 - The bar's 13→10 re-sort (a design decision, not a defect).

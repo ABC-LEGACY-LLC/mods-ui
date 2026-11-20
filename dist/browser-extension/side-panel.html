@@ -265,6 +265,43 @@ button.primary[disabled]:hover {
   #rmAct .log .c { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
     white-space: nowrap; }
   #rmAct .log .bad { color: var(--debug-overlay-warn); }
+
+  /* the chat: a log, a status line, a box, one row of controls */
+  #chat input, #chat textarea, #chat select { font: inherit; color: inherit; background: var(--debug-overlay-surface);
+    border: 1px solid var(--debug-overlay-line); border-radius: var(--debug-overlay-r-inner);
+    padding: 6px 8px; min-height: 30px; }
+  #chat input { flex: 1; min-width: 0; }
+  #chat textarea { width: 100%; resize: vertical; margin: 0 0 6px; display: block; }
+  #chat select { min-height: 24px; padding: 1px 6px; font-size: 11px; flex: 1; min-width: 0; }
+  #chat .rmrow { flex-wrap: wrap; }
+  #chatKeySt { margin: 4px 0 0; font-size: 11px; line-height: 1.35; }
+  #chatKeySt.bad { color: var(--debug-overlay-warn); }
+  #chatLog { background: var(--debug-overlay-surface); border: 1px solid var(--debug-overlay-line);
+    border-radius: var(--debug-overlay-r-card); padding: 6px; max-height: 46vh; overflow: auto;
+    display: grid; gap: 6px; margin: 0 0 6px; }
+  #chatLog .hint { color: var(--debug-overlay-muted); font-size: 12px; padding: 4px 6px; }
+  /* words are TEXT: pre-wrap keeps the model's line breaks without HTML */
+  #chatLog .me, #chatLog .ai { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px;
+    padding: 6px 8px; border-radius: var(--debug-overlay-r-inner); line-height: 1.45; }
+  #chatLog .me { background: var(--debug-overlay-raised); justify-self: end; max-width: 92%; }
+  #chatLog .ai { color: var(--debug-overlay-ink); }
+  #chatLog .tool { font-size: 11px; color: var(--debug-overlay-muted); padding: 0 8px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #chatLog .tool[data-state="ok"] { color: var(--debug-overlay-accent); }
+  #chatLog .tool[data-state="bad"] { color: var(--debug-overlay-warn); white-space: normal; }
+  #chatLog .note { font-size: 11px; color: var(--debug-overlay-muted); padding: 0 8px; line-height: 1.4; }
+  #chatLog .note[data-tone="bad"] { color: var(--debug-overlay-warn); }
+  #chatLog .usage { font-size: 10px; color: var(--debug-overlay-muted); padding: 0 8px;
+    font-variant-numeric: tabular-nums; }
+  #chatLog .card { border: 1px solid var(--debug-overlay-accent); border-radius: var(--debug-overlay-r-inner);
+    padding: 8px; display: grid; gap: 4px; background: var(--debug-overlay-ground); }
+  #chatLog .card .ttl { font-weight: 700; font-size: 12px; }
+  #chatLog .card .det, #chatLog .card .st { font-size: 11px; color: var(--debug-overlay-muted); line-height: 1.4; }
+  #chatLog .card .acts { display: flex; gap: 6px; margin-top: 2px; }
+  #chatLog .card .keep { border-color: var(--debug-overlay-accent); color: var(--debug-overlay-accent); }
+  #chatLog .card:not([data-state="trial"]) { border-color: var(--debug-overlay-line); }
+  #chatLog .card[data-state="kept"] .st { color: var(--debug-overlay-accent); }
+  #chatStatus { font-size: 11px; color: var(--debug-overlay-info); min-height: 15px; margin: 0 0 4px; }
 </style>
 </head>
 <body data-mode="waiting">
@@ -295,6 +332,41 @@ button.primary[disabled]:hover {
     <div id="upd"><span id="updTxt"></span> <button id="updGo" class="mini">Open the updater</button></div>
     <section>
       <button id="power" aria-pressed="false"></button>
+    </section>
+    <!-- THE CHAT (side-panel/ai/). Above the tools, and not .whenOn, because
+         it works with the overlay switched off: mods paint whatever power
+         says, and this is where the product is going. Everything it sends,
+         and where, is said on the panel itself, before the first message. -->
+    <section id="chat">
+      <h2>Change this page</h2>
+      <div id="chatSetup">
+        <p class="secnote">Describe a change and an AI drafts a mod, shows it on this
+          page, and you keep it or discard it. It runs on your own Anthropic API key.</p>
+        <div class="rmrow">
+          <input id="chatKey" type="password" placeholder="sk-ant-…" spellcheck="false"
+            autocomplete="off" aria-label="Anthropic API key">
+          <button id="chatKeySave" class="mini">Use this key</button>
+        </div>
+        <p id="chatKeySt" role="status"></p>
+        <p class="secnote">The key stays in this browser, in the extension's own storage,
+          and is sent only to api.anthropic.com. Get one at console.anthropic.com — a
+          Claude subscription cannot be used here.</p>
+      </div>
+      <div id="chatMain" hidden>
+        <div id="chatLog" aria-live="polite"></div>
+        <div id="chatStatus" role="status"></div>
+        <textarea id="chatIn" rows="2" spellcheck="true" aria-label="Your message"
+          placeholder="What should change on this page?"></textarea>
+        <div class="rmrow">
+          <button id="chatSend" class="mini">Send</button>
+          <button id="chatStop" class="mini" hidden>Stop</button>
+          <select id="chatModel" aria-label="Model"></select>
+          <button id="chatNew" class="mini" title="Start a new conversation on this tab">New</button>
+          <button id="chatForget" class="mini" title="Forget the API key in this browser">Forget key</button>
+        </div>
+        <p class="secnote">Sent to Anthropic, under your key: your messages and a description of
+          this page — its parts, styles and short visible text, never what is typed in a field.</p>
+      </div>
     </section>
     <section class="whenOn">
       <h2>Tools</h2>

@@ -950,7 +950,7 @@ no browser answered with what to type where, never a hang.
 
 ## The bar and the side panel are not two copies
 
-Five of the side panel's seven sections mirror the bar — every tool, ⌕ ⧉ ✕,
+Five of the side panel's eight sections mirror the bar — every tool, ⌕ ⧉ ✕,
 the badge control, the three lists. The default hides the bar when a side
 panel connects, which is why that was invisible for so long; turn the bar
 back on (people do — it is what appears in a SCREENSHOT) and the duplication
@@ -1034,11 +1034,67 @@ that was checked by breaking it.
   Import needs a click in the document that owns the file picker, so the side
   panel picks its own file and sends the bytes (`modsImport`).
 
-Authoring is the AI's in this slice (preview, then save once the person
-agrees). The person's controls exist from day one: the chip, the list, a ✕
-on every row, all working with no AI connected. Still to come: authoring on
-the panel, a shared gallery (the package format is ready for it), and applying
-before first paint (`document_start`, deferred until the flash can be measured).
+Authoring is an AI's: the side panel's chat (below), or an MCP session that
+previews and saves once the person agrees. The person's controls exist from
+day one: the chip, the list, a ✕ on every row, all working with no AI
+connected. Still to come: a shared gallery (the package format is ready for
+it), our own AI service beside the person's key, and applying before first
+paint (`document_start`, deferred until the flash can be measured).
+
+## The chat — an AI in the side panel, on the person's own key
+
+"Change this page" in the side panel (`browser-extension-source/side-panel/ai/`)
+is a chat whose model reads the page, drafts a mod, previews it, and stops.
+**The person keeps or discards it.** Each rule here is a test in `THE CHAT
+DRAFTS, THE PERSON DECIDES`, checked by breaking it.
+
+- **The key is the person's, typed by hand, kept in the side panel's own
+  `localStorage`.** That is the extension's origin, so no page and no content
+  script can read it. It is the same place the AI session's token lives, and
+  it is not the content script's `localStorage` that `Store` exists to avoid.
+  It is sent to `AI.HOST` only, which is passed to the client explicitly so no
+  profile or environment can choose a host. It never enters a page, a message
+  to a page, or a request body.
+- **A Claude subscription is not a way in, and that is not ours to change.**
+  Anthropic's terms let no third party collect or store a Claude.ai sign-in,
+  so a sign-in token is refused at setup with the reason. A person with a
+  subscription and Claude Code already has a door: the MCP session.
+- **No permission was added.** The API answers an extension origin over CORS
+  (`access-control-allow-origin: *`, preflight included, checked 2026-11-20
+  against the SDK's exact header set). If that ever stops, the fix is a host
+  permission, and that is the owner's call.
+- **The model gets four tools and none of them keeps anything:** `mods`,
+  `page`, `mod_preview`, `mod_discard`, all commands of the third door below,
+  marked `via: 'chat'`. Keep and Discard are the person's buttons. They go over
+  the bridge (`modDecide` → `modDecided`), never through the AI door, so the
+  chip never claims them. `ModsApp.decide(id, keep)` acts only if that id is
+  still the one on trial. A preview replaced, or taken off by any other door,
+  leaves its card with nothing to keep.
+- **The history only grows.** A reply that did not finish is dropped whole:
+  stopped, refused, cut off at `max_tokens` holding a tool call, or
+  unreadable. Its words come off the screen and never go back to the model.
+  Rewriting history would invalidate the model's own thinking blocks. A tool
+  input is checked before it runs, because eager input streaming means the
+  API did not check it.
+- **Fallbacks ship on** (`fallbacks: "default"`, beta
+  `server-side-fallback-2026-07-01`) for Opus and Sonnet. Haiku has none, and a
+  list of fallbacks for it is a 400. A refusal from the whole chain is said
+  in words, not retried.
+- **The page's chip says who is driving.** `Driver` in `app/remote.js` keeps
+  one expiry per session (`socket`, `chat`), so a chat turn ending does not
+  put out an MCP session's chip. The chat beats only while a turn runs. The
+  side panel's MCP box shows the socket's commands, never the chat's.
+- **The SDK ships as its own block.** `@anthropic-ai/sdk` is pinned EXACTLY,
+  to a release at least two weeks old when it was pinned. `build.js` bundles
+  it once, minified, at the top of `side-panel.js`, with every bundled
+  package's licence read from that package's folder. Its exports sit on one
+  global that `ai/sdk.js` alone reads. Plainly bundled it was 1.1 MB and none
+  of it tree-shakes; the block is under 400 KB, and the panel's own code stays
+  readable. `ai/otel-api.js` stands in for OpenTelemetry's `propagation`. The
+  real one drags in Baggage, whose `removeEntry` is the downloader-shape token
+  only the updater may carry, and the chat turns tracing off anyway. Upgrading
+  the SDK means re-pinning, rebuilding, and re-probing CORS if it sends a
+  header it did not send before.
 
 ## Escalate to the human instead of guessing
 - A change that would require relaxing an audit rule.

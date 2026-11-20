@@ -280,24 +280,32 @@ const commands = {
  * because every command passes through it.
  */
 const Driver = {
-  live: false, busy: false, cmd: '', n: 0, recent: [], _stale: 0, _hold: 0,
+  live: false, busy: false, cmd: '', cmdVia: '', n: 0, recent: [], _hold: 0,
+  /* WHO says a session is up, each with its own expiry. The worker's socket
+     and the side panel's chat are two sessions on this one door: one ending
+     must not put out the other's chip, and neither can vouch for the other
+     still being there. */
+  _via: new Map(),
 
-  /** The worker's heartbeat: the socket is (or is no longer) up. */
-  beat(live) {
-    clearTimeout(Driver._stale);
-    if (live) Driver._stale = setTimeout(() => Driver.beat(false), CONFIG.AI.STALE);
-    if (live === Driver.live) return;
-    Driver.live = live;
-    if (!live) { Driver.busy = false; Driver.cmd = ''; clearTimeout(Driver._hold); }
+  /** A heartbeat: the socket (or the chat's turn) is, or is no longer, up. */
+  beat(live, via = 'socket') {
+    const before = [...Driver._via.keys()].join();
+    clearTimeout(Driver._via.get(via));
+    if (live) Driver._via.set(via, setTimeout(() => Driver.beat(false, via), CONFIG.AI.STALE));
+    else Driver._via.delete(via);
+    if ([...Driver._via.keys()].join() === before) return;
+    Driver.live = Driver._via.size > 0;
+    if (!Driver.live) { Driver.busy = false; Driver.cmd = ''; clearTimeout(Driver._hold); }
     Driver.show();
   },
 
-  start(cmd) {
+  start(cmd, via = 'socket') {
     clearTimeout(Driver._hold);
     // a command arriving IS a live session, whatever the last heartbeat said
-    if (!Driver.live) Driver.beat(true);
+    if (!Driver._via.has(via)) Driver.beat(true, via);
     Driver.busy = true;
     Driver.cmd = cmd;
+    Driver.cmdVia = via;
     Driver.n++;
     Driver.show();
   },
@@ -305,9 +313,9 @@ const Driver = {
   /** The command finished. Its name RESTS for a moment rather than
    *  vanishing: most of these take a millisecond, and a chip that blinks
    *  through eleven commands tells the person nothing about any of them. */
-  done(cmd, ok, ms) {
+  done(cmd, ok, ms, via) {
     Driver.busy = false;
-    Driver.recent.unshift({ cmd, ok: !!ok, ms });
+    Driver.recent.unshift({ cmd, ok: !!ok, ms, via });
     Driver.recent.length = Math.min(Driver.recent.length, CONFIG.AI.RECENT);
     Driver.show();
     clearTimeout(Driver._hold);
@@ -322,8 +330,8 @@ const Driver = {
      same object to the side panel through onState, so the page and the
      panel cannot tell different stories about who is driving. */
   show() {
-    WebPanel.setDriver({ live: Driver.live, busy: Driver.busy, cmd: Driver.cmd,
-                         n: Driver.n, recent: Driver.recent.slice() });
+    WebPanel.setDriver({ live: Driver.live, busy: Driver.busy, cmd: Driver.cmd, cmdVia: Driver.cmdVia,
+                         via: [...Driver._via.keys()], n: Driver.n, recent: Driver.recent.slice() });
   },
 };
 
@@ -341,12 +349,16 @@ function answer(fn, args, respond) {
 }
 
 /** Run one command, and let the page say that it is being run. */
-function drive(cmd, fn, args, respond) {
-  Driver.start(cmd);
+function drive(cmd, fn, args, respond, via) {
+  Driver.start(cmd, via);
   const t = Date.now();
-  const finish = (r) => { Driver.done(cmd, r && r.ok, Date.now() - t); respond(r); };
+  const finish = (r) => { Driver.done(cmd, r && r.ok, Date.now() - t, via); respond(r); };
   return answer(fn, args, finish);
 }
+
+/** Which session sent a message: the side panel's chat says so; anything
+ *  else on this door is the worker's socket, as it always was. */
+const viaOf = (msg) => (msg.via === 'chat' ? 'chat' : 'socket');
 
 export const Remote = {
   /** The vocabulary, for anything that wants to say what it can do. */
@@ -365,7 +377,7 @@ export const Remote = {
          to decide whether this page has a door at all, and a listener that
          stays silent is indistinguishable from no listener. */
       if (msg.type === 'debug-overlay-session') {
-        Driver.beat(!!msg.live);
+        Driver.beat(!!msg.live, viaOf(msg));
         respond({ ok: true, door: true });
         return;
       }
@@ -375,7 +387,7 @@ export const Remote = {
         respond({ ok: false, error: `unknown command '${msg.cmd}' — one of: ${Object.keys(commands).join(', ')}` });
         return;
       }
-      return drive(msg.cmd, fn, msg.args, respond);
+      return drive(msg.cmd, fn, msg.args, respond, viaOf(msg));
     });
     /* A RELOAD MUST NOT LOSE THE SESSION. The worker keeps the socket across
        a page load, so a fresh content script asks whether one is up rather

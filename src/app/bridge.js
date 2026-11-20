@@ -137,6 +137,18 @@ function command({ name, args }) {
     case 'rowRemove': WebPanel.onRowRemove?.(args[1], args[0]); break;
     case 'rowChange': WebPanel.onRowChange?.(args[1], args[2], args[0]); break;
     case 'modsImport': WebPanel.onModsImport?.(args[0]); break;
+    /* THE PERSON'S DECISION on a preview the side panel's chat drafted. It is
+       answered, because a Keep that silently did nothing would leave the card
+       saying "keeping…" over a page that never heard it. */
+    case 'modDecide': {
+      let error = '';
+      try {
+        if (!WebPanel.onModDecide) throw new Error('this page cannot decide on mods');
+        WebPanel.onModDecide(args[0], !!args[1]);
+      } catch (e) { error = String((e && e.message) || e); }
+      send('modDecided', args[0], !!args[1], error);
+      break;
+    }
     /* a found update announces itself through WebPanel.setUpdate as ever; the
        explicit 'checked' answer exists because "you are current" has no
        announcement, and a button that does nothing visible is worse than

@@ -57,7 +57,10 @@ const STATE = {
                                   // dropped the controls this panel already carries
         driver: null,             // ({live, busy, cmd, n, recent}) — an AI session
                                   // driving this page, and what it is doing now
-        mods: null,               // ({n, preview, missed}) — mods painting this page
+        mods: null,               // ({n, preview, trial, missed}) — mods painting this page;
+                                  // `trial` is the id of the one being previewed, or null
+        modDecided: null,         // (id, keep, error) — the answer to a modDecide: what the
+                                  // page did with that preview, or why it could not
         bye: null,                // the page is unloading — expect a reconnect
 };
 
@@ -78,6 +81,8 @@ const CMD = {
         rowChange: null,          // (view, i, raw)
         modsImport: null,         // (base64) — a package the side panel's own picker read:
                                   // a file picker opens only from a click in ITS document
+        modDecide: null,          // (id, keep) — the person pressed Keep or Discard on the
+                                  // chat's card for the preview with that id
         hello: null,              // a side panel connected — push everything
 };
 

@@ -26,6 +26,7 @@
      survives the reload too: it is re-requested on every reconnect.
    ====================================================================== */
 import { Protocol } from '../../src/core/protocol.js';
+import { Chat } from './ai/chat.js';
 
 const VERSION = '__VERSION__';
 const $ = (s) => document.querySelector(s);
@@ -416,7 +417,10 @@ const render = {
   mods([m]) {
     const n = (m && m.n) || 0;
     $('#views [data-view="mods"] .n').textContent = m && m.preview ? `${n}+1` : n ? String(n) : '';
+    Chat.mods(m);
   },
+  /* the page's answer to a chat card's Keep or Discard */
+  modDecided([id, keep, error]) { Chat.decided(id, keep, error); },
   swept([v, n]) {
     const b = $('[data-sweep]');
     b.classList.toggle('swept', !!v);
@@ -443,6 +447,7 @@ const render = {
   },
   page([origin]) {
     status('connected · ' + String(origin || '').replace(/^\w+:\/\//, ''), 'ok');
+    Chat.page(origin);
   },
   badgeControls([groups]) {
     const box = $('#badge');
@@ -482,7 +487,11 @@ const render = {
      list, which is the question after "is it working": what has it done. */
   driver([d]) {
     const box = $('#rmAct');
-    if (!d || !d.live) { box.hidden = true; return; }
+    /* THIS box is the socket session's. The side panel's own chat drives the
+       same door and shows its work in its own log, so a chat running alone
+       must not appear here as if an MCP session were connected. */
+    const socket = !!d && (!Array.isArray(d.via) || d.via.includes('socket'));
+    if (!d || !d.live || !socket) { box.hidden = true; return; }
     box.hidden = false;
     box.classList.toggle('busy', !!d.busy);
     box.textContent = '';
@@ -492,14 +501,15 @@ const render = {
     pip.className = 'pip';
     const what = document.createElement('span');
     const n = d.n || 0;
-    what.textContent = d.busy ? `running ${d.cmd}…`
+    what.textContent = d.busy && d.cmdVia !== 'chat' ? `running ${d.cmd}…`
       : `holding · ${n} action${n === 1 ? '' : 's'}`;
     now.append(pip, what);
     box.append(now);
-    if (!(d.recent || []).length) return;
+    const recent = (d.recent || []).filter((r) => r.via !== 'chat');
+    if (!recent.length) return;
     const log = document.createElement('div');
     log.className = 'log';
-    for (const r of d.recent) {
+    for (const r of recent) {
       const row = document.createElement('div');
       const c = document.createElement('span');
       c.className = 'c' + (r.ok ? '' : ' bad');
@@ -585,6 +595,8 @@ async function bind() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     tabId = tab ? tab.id : null;
   } catch { tabId = null; }
+  // the chat first: whatever the page answers below is about THIS tab
+  Chat.bind(tabId);
   drop();
   connect();
   rmBind();   // the AI session follows the same tab this panel does
@@ -624,7 +636,7 @@ $('#updGo').addEventListener('click', () => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   const tag = e.target && e.target.tagName;
-  if (tag === 'INPUT' || tag === 'SELECT') return;   // a field's Escape is its own
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;   // a field's Escape is its own
   if (myView) setView(myView);                       // closes the open view
 });
 
@@ -690,6 +702,7 @@ chrome.runtime.onMessage?.addListener((m) => {
   if (m && m.type === 'debug-overlay-remote-state') rmSettle(m);
 });
 rmLoad();
+Chat.init({ post });
 (async () => {
   const s = await rmAsk({ type: 'debug-overlay-remote-status' });
   if (rmWanted && s && !s.wanted && !s.why) rmConnect();   // the worker forgot; this page did not

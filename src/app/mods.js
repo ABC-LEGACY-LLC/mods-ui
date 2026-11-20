@@ -44,6 +44,7 @@ function announce() {
   WebPanel.setMods?.({
     n: st.filter((m) => !m.preview).length,
     preview: st.some((m) => m.preview),
+    trial: (Engine.trial() || {}).id || null,
     missed: st.reduce((k, m) => k + m.rules.filter((r) => r.state !== 'bound').length, 0),
   });
   ModsApp.onChange?.();
@@ -194,6 +195,14 @@ export const ModsApp = {
       try { pkg = JSON.parse(raw); } catch { throw new Error('not valid JSON'); }
     }
     return imported(ModsShare.keep(pkg));
+  },
+  /** The PERSON's Keep or Discard, from the chat's card. It names the
+   *  preview it was shown, and the page holds the truth: if that preview has
+   *  been replaced or taken off since, nothing is kept in its place. */
+  decide(id, keep) {
+    const trial = Engine.trial();
+    if (!trial || trial.id !== id) throw new Error('that preview is no longer on the page');
+    return keep ? ModsApp.save() : ModsApp.discard();
   },
   discard() {
     const had = !!Engine.trial();

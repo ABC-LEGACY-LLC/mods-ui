@@ -400,6 +400,96 @@ function build(kind) {
     fs.copyFileSync(path.join(ROOT, 'browser-extension-source', 'icons', `icon${n}.png`),
       path.join(EXT, `icon${n}.png`));
   }
+  /* THE ANTHROPIC SDK, bundled ONCE and minified, at the top of side-panel.js.
+     The side panel's chat (side-panel/ai/) calls the API with the person's
+     own key, through the official SDK. It is a block of its own because:
+       · none of it tree-shakes. The client wires every resource it has
+         (organisations, sessions, environments …) whatever a caller uses, so
+         bundled plainly it was 1.1 MB beside a 30 KB panel, and side-panel.js
+         ships three times: in both packages and in the installer's embed;
+       · minified it is a third of that, and minifying the WHOLE file would
+         have cost the panel's own code its names in DevTools;
+       · it ships under its licences. Each bundled package's licence text is
+         read from that package's own folder, so a dependency the SDK adds
+         later arrives with its notice and nobody has to remember to add it.
+     The block leaves the SDK's exports on ONE global, which
+     side-panel/ai/sdk.js reads and nothing else does. */
+  const SDK_GLOBAL = '__debugOverlaySdk';
+  const licences = (meta) => {
+    const roots = new Map();   // package root → the licence files found in it
+    for (const input of Object.keys(meta.inputs)) {
+      const rel = input.split(path.sep).join('/');
+      const at = rel.lastIndexOf('node_modules/');
+      if (at < 0) continue;
+      const pkgPath = rel.slice(at + 13).split('/');
+      const root = rel.slice(0, at + 13) + pkgPath.slice(0, pkgPath[0].startsWith('@') ? 2 : 1).join('/');
+      if (!roots.has(root)) roots.set(root, new Set());
+      // from the file's folder up to its package root: a vendored copy
+      // inside a package (the SDK's _vendor/) carries its own notice
+      for (let dir = path.dirname(rel); dir.length >= root.length; dir = path.dirname(dir)) {
+        for (const f of fs.readdirSync(path.join(ROOT, dir))) {
+          if (/^(licen[cs]e|copying|notice)/i.test(f)) roots.get(root).add(path.join(dir, f));
+        }
+        if (dir === root) break;
+      }
+    }
+    const seen = new Map();    // licence text → the first package printed with it
+    const parts = [...roots].sort(([a], [b]) => a.localeCompare(b)).flatMap(([root, files]) => {
+      const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, root, 'package.json'), 'utf8'));
+      const id = `${pkg.name}@${pkg.version} — ${pkg.license || 'no licence declared'}`;
+      /* a package that ships no licence file still ships under the licence
+         its package.json declares, and is still named here with it */
+      if (!files.size) {
+        const by = typeof pkg.author === 'string' ? pkg.author : pkg.author && pkg.author.name;
+        const repo = typeof pkg.repository === 'string' ? pkg.repository : pkg.repository && pkg.repository.url;
+        return [`${id} — declared in its package.json; the package ships no licence file` +
+                (by ? `\nAuthor: ${by}` : '') + (repo ? `\nSource: ${repo}` : '')];
+      }
+      return [...files].sort().map((file) => {
+        const text = fs.readFileSync(path.join(ROOT, file), 'utf8').trim();
+        const head = `${id} — ${path.relative(root, file)}`;
+        if (seen.has(text)) return `${head}\n(the same text as ${seen.get(text)}'s, above)`;
+        seen.set(text, pkg.name);
+        return `${head}\n\n${text}`;
+      });
+    });
+    if (!seen.size) {
+      console.error('✗ no licence text found for the bundled SDK — it cannot ship without one');
+      process.exit(1);
+    }
+    return '/*! The Anthropic TypeScript SDK and the packages it bundles, for the side panel\'s\n' +
+      '    AI chat. Each ships under the licence printed with it.\n\n' +
+      parts.join('\n\n' + '-'.repeat(72) + '\n\n').replace(/\*\//g, '* /') + '\n*/\n';
+  };
+  /* OpenTelemetry without its Baggage: see side-panel/ai/otel-api.js. The
+     file re-exports the hoisted copy, so a copy nested under the SDK (npm
+     does that when versions conflict) would mean the SDK had been built
+     against a different one. Refuse, rather than ship a mismatch. */
+  const OTEL_SHIM = path.join(ROOT, 'browser-extension-source', 'side-panel', 'ai', 'otel-api.js');
+  const nestedOtel = path.join(ROOT, 'node_modules', '@anthropic-ai', 'sdk', 'node_modules', '@opentelemetry', 'api');
+  if (fs.existsSync(nestedOtel) ||
+      !fs.existsSync(path.join(ROOT, 'node_modules', '@opentelemetry', 'api', 'dist', 'index.mjs'))) {
+    console.error('✗ @opentelemetry/api is not where side-panel/ai/otel-api.js expects it ' +
+                  '(node_modules/@opentelemetry/api/dist/index.mjs, hoisted) — fix the path there');
+    process.exit(1);
+  }
+  let sdkBlock;
+  try {
+    const r = esbuild.buildSync({
+      stdin: { contents: "export { default as Anthropic } from '@anthropic-ai/sdk';\n" +
+                         "export * from '@anthropic-ai/sdk';\n",
+               resolveDir: ROOT, sourcefile: 'anthropic-sdk.js', loader: 'js' },
+      alias: { '@opentelemetry/api': OTEL_SHIM },
+      absWorkingDir: ROOT, bundle: true, format: 'iife', globalName: SDK_GLOBAL,
+      minify: true, metafile: true, charset: 'utf8', legalComments: 'none',
+      write: false, target: 'es2020',
+    });
+    sdkBlock = licences(r.metafile) + r.outputFiles[0].text;
+  } catch (e) {
+    console.error('✗ esbuild failed on the Anthropic SDK block:\n' + (e.errors || [e.message]).map((x) =>
+      typeof x === 'string' ? x : `${x.text} (${x.location?.file}:${x.location?.line})`).join('\n'));
+    process.exit(1);
+  }
   let sidePanel;
   try {
     sidePanel = esbuild.buildSync({
@@ -412,6 +502,12 @@ function build(kind) {
       typeof x === 'string' ? x : `${x.text} (${x.location?.file}:${x.location?.line})`).join('\n'));
     process.exit(1);
   }
+  if (!sidePanel.includes(SDK_GLOBAL)) {
+    console.error(`✗ the side panel never reads ${SDK_GLOBAL} — side-panel/ai/sdk.js is the one reader ` +
+                  'of the SDK block, and without it the block is 380 KB nothing uses');
+    process.exit(1);
+  }
+  sidePanel = sdkBlock + '\n' + sidePanel;
   if (!sidePanel.includes(VERSION_TOKEN)) {
     console.error('✗ __VERSION__ not found in the side panel bundle — it could not ' +
                   'tell a stale page from a current one');

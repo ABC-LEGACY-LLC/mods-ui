@@ -1,4 +1,4 @@
-/* Debug Overlay v3.8.207 — the extension gate */
+/* Debug Overlay v3.8.208 — the extension gate */
 
 /*
 HOW TO USE
@@ -502,7 +502,7 @@ HOW TO USE
     // manifest that ships it, and an overlay that cannot say which version it
     // is makes a stale install look exactly like a current one — which is the
     // failure this project has already had once, from the other end.
-    VERSION: "3.8.207",
+    VERSION: "3.8.208",
     // Substituted like VERSION, from release.json: the MANIFEST the extension
     // publishes, which is the one file that moves with every release. It was
     // the userscript's meta header until that gate was withdrawn — and that
@@ -5101,6 +5101,8 @@ ${Tools.rolesOf(t).join(" · ")}${Tools.feedsAudit(t) ? " · also runs in the pa
         onModsOpen: null,
         // a mods package the side panel picked (its bytes, base64)
         onModsImport: null,
+        // (id, keep): Keep or Discard pressed on the side panel chat's card
+        onModDecide: null,
         /* The panel repeats what it is told, to whoever asks — the same
            announce-and-let-boot-decide shape as Render.onPinsPruned. This file
            never learns who listens; today it is the side panel bridge, mirroring
@@ -5386,7 +5388,9 @@ ${Tools.rolesOf(t).join(" · ")}${Tools.feedsAudit(t) ? " · also runs in the pa
           c.textContent = cmd || "AI";
           const n = d && d.n || 0;
           const acted = `${n} action${n === 1 ? "" : "s"} so far`;
-          c.title = !live ? "No AI session" : d.busy ? `An AI session is driving this overlay — running ${cmd} · ${acted}` : cmd ? `An AI session is driving this overlay — just ran ${cmd} · ${acted}` : `An AI session is connected and holding · ${acted}`;
+          const chat = live && (d.cmdVia === "chat" || Array.isArray(d.via) && !d.via.includes("socket"));
+          const who = chat ? "The side panel's AI chat is working on this page" : "An AI session is driving this overlay";
+          c.title = !live ? "No AI session" : d.busy ? `${who} — running ${cmd} · ${acted}` : cmd ? `${who} — just ran ${cmd} · ${acted}` : chat ? `${who} — writing its reply · ${acted}` : `An AI session is connected and holding · ${acted}`;
           c.setAttribute("aria-label", c.title);
           api.onState?.("driver", d || null);
         },
@@ -6490,7 +6494,11 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
     // ({live, busy, cmd, n, recent}) — an AI session
     // driving this page, and what it is doing now
     mods: null,
-    // ({n, preview, missed}) — mods painting this page
+    // ({n, preview, trial, missed}) — mods painting this page;
+    // `trial` is the id of the one being previewed, or null
+    modDecided: null,
+    // (id, keep, error) — the answer to a modDecide: what the
+    // page did with that preview, or why it could not
     bye: null
     // the page is unloading — expect a reconnect
   };
@@ -6520,6 +6528,9 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
     modsImport: null,
     // (base64) — a package the side panel's own picker read:
     // a file picker opens only from a click in ITS document
+    modDecide: null,
+    // (id, keep) — the person pressed Keep or Discard on the
+    // chat's card for the preview with that id
     hello: null
     // a side panel connected — push everything
   };
@@ -6812,6 +6823,20 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
       case "modsImport":
         WebPanel.onModsImport?.(args[0]);
         break;
+      /* THE PERSON'S DECISION on a preview the side panel's chat drafted. It is
+         answered, because a Keep that silently did nothing would leave the card
+         saying "keeping…" over a page that never heard it. */
+      case "modDecide": {
+        let error = "";
+        try {
+          if (!WebPanel.onModDecide) throw new Error("this page cannot decide on mods");
+          WebPanel.onModDecide(args[0], !!args[1]);
+        } catch (e) {
+          error = String(e && e.message || e);
+        }
+        send("modDecided", args[0], !!args[1], error);
+        break;
+      }
       /* a found update announces itself through WebPanel.setUpdate as ever; the
          explicit 'checked' answer exists because "you are current" has no
          announcement, and a button that does nothing visible is worse than
@@ -7810,6 +7835,7 @@ ${decl.join("\n")}
     WebPanel.setMods?.({
       n: st.filter((m) => !m.preview).length,
       preview: st.some((m) => m.preview),
+      trial: (Engine.trial() || {}).id || null,
       missed: st.reduce((k, m) => k + m.rules.filter((r) => r.state !== "bound").length, 0)
     });
     ModsApp.onChange?.();
@@ -7968,6 +7994,14 @@ ${decl.join("\n")}
         }
       }
       return imported(ModsShare.keep(pkg));
+    },
+    /** The PERSON's Keep or Discard, from the chat's card. It names the
+     *  preview it was shown, and the page holds the truth: if that preview has
+     *  been replaced or taken off since, nothing is kept in its place. */
+    decide(id, keep) {
+      const trial2 = Engine.trial();
+      if (!trial2 || trial2.id !== id) throw new Error("that preview is no longer on the page");
+      return keep ? ModsApp.save() : ModsApp.discard();
     },
     discard() {
       const had = !!Engine.trial();
@@ -8827,37 +8861,45 @@ ${decl.join("\n")}
     live: false,
     busy: false,
     cmd: "",
+    cmdVia: "",
     n: 0,
     recent: [],
-    _stale: 0,
     _hold: 0,
-    /** The worker's heartbeat: the socket is (or is no longer) up. */
-    beat(live) {
-      clearTimeout(Driver._stale);
-      if (live) Driver._stale = setTimeout(() => Driver.beat(false), CONFIG.AI.STALE);
-      if (live === Driver.live) return;
-      Driver.live = live;
-      if (!live) {
+    /* WHO says a session is up, each with its own expiry. The worker's socket
+       and the side panel's chat are two sessions on this one door: one ending
+       must not put out the other's chip, and neither can vouch for the other
+       still being there. */
+    _via: /* @__PURE__ */ new Map(),
+    /** A heartbeat: the socket (or the chat's turn) is, or is no longer, up. */
+    beat(live, via = "socket") {
+      const before = [...Driver._via.keys()].join();
+      clearTimeout(Driver._via.get(via));
+      if (live) Driver._via.set(via, setTimeout(() => Driver.beat(false, via), CONFIG.AI.STALE));
+      else Driver._via.delete(via);
+      if ([...Driver._via.keys()].join() === before) return;
+      Driver.live = Driver._via.size > 0;
+      if (!Driver.live) {
         Driver.busy = false;
         Driver.cmd = "";
         clearTimeout(Driver._hold);
       }
       Driver.show();
     },
-    start(cmd) {
+    start(cmd, via = "socket") {
       clearTimeout(Driver._hold);
-      if (!Driver.live) Driver.beat(true);
+      if (!Driver._via.has(via)) Driver.beat(true, via);
       Driver.busy = true;
       Driver.cmd = cmd;
+      Driver.cmdVia = via;
       Driver.n++;
       Driver.show();
     },
     /** The command finished. Its name RESTS for a moment rather than
      *  vanishing: most of these take a millisecond, and a chip that blinks
      *  through eleven commands tells the person nothing about any of them. */
-    done(cmd, ok2, ms) {
+    done(cmd, ok2, ms, via) {
       Driver.busy = false;
-      Driver.recent.unshift({ cmd, ok: !!ok2, ms });
+      Driver.recent.unshift({ cmd, ok: !!ok2, ms, via });
       Driver.recent.length = Math.min(Driver.recent.length, CONFIG.AI.RECENT);
       Driver.show();
       clearTimeout(Driver._hold);
@@ -8875,6 +8917,8 @@ ${decl.join("\n")}
         live: Driver.live,
         busy: Driver.busy,
         cmd: Driver.cmd,
+        cmdVia: Driver.cmdVia,
+        via: [...Driver._via.keys()],
         n: Driver.n,
         recent: Driver.recent.slice()
       });
@@ -8898,15 +8942,16 @@ ${decl.join("\n")}
     respond({ ok: true, result: r ?? null });
     return false;
   }
-  function drive(cmd, fn, args, respond) {
-    Driver.start(cmd);
+  function drive(cmd, fn, args, respond, via) {
+    Driver.start(cmd, via);
     const t = Date.now();
     const finish = (r) => {
-      Driver.done(cmd, r && r.ok, Date.now() - t);
+      Driver.done(cmd, r && r.ok, Date.now() - t, via);
       respond(r);
     };
     return answer(fn, args, finish);
   }
+  var viaOf = (msg) => msg.via === "chat" ? "chat" : "socket";
   var Remote = {
     /** The vocabulary, for anything that wants to say what it can do. */
     commands: () => Object.keys(commands),
@@ -8917,7 +8962,7 @@ ${decl.join("\n")}
         if (!msg || typeof msg.type !== "string") return;
         if (sender && sender.id && runtime.id && sender.id !== runtime.id) return;
         if (msg.type === "debug-overlay-session") {
-          Driver.beat(!!msg.live);
+          Driver.beat(!!msg.live, viaOf(msg));
           respond({ ok: true, door: true });
           return;
         }
@@ -8927,7 +8972,7 @@ ${decl.join("\n")}
           respond({ ok: false, error: `unknown command '${msg.cmd}' — one of: ${Object.keys(commands).join(", ")}` });
           return;
         }
-        return drive(msg.cmd, fn, msg.args, respond);
+        return drive(msg.cmd, fn, msg.args, respond, viaOf(msg));
       });
       try {
         runtime.sendMessage?.({ type: "debug-overlay-remote-status" }, (s) => {
@@ -8971,6 +9016,7 @@ ${decl.join("\n")}
       WebPanel.toggleList(true, "mods");
     };
     WebPanel.onModsImport = ModsApp.importBase64;
+    WebPanel.onModDecide = ModsApp.decide;
     ModsApp.onChange = () => {
       if (WebPanel.isListOpen() && WebPanel.view() === "mods") Controller.refreshList();
     };

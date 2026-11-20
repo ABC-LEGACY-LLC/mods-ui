@@ -181,6 +181,8 @@ import { List } from './list.js';
       onModsOpen: null,
       // a mods package the side panel picked (its bytes, base64)
       onModsImport: null,
+      // (id, keep): Keep or Discard pressed on the side panel chat's card
+      onModDecide: null,
       /* The panel repeats what it is told, to whoever asks — the same
          announce-and-let-boot-decide shape as Render.onPinsPruned. This file
          never learns who listens; today it is the side panel bridge, mirroring
@@ -465,9 +467,15 @@ import { List } from './list.js';
         c.textContent = cmd || 'AI';
         const n = (d && d.n) || 0;
         const acted = `${n} action${n === 1 ? '' : 's'} so far`;
+        /* the side panel's own chat is a session too, and says which one it is:
+           its commands, or nothing but its heartbeat, mean it is the one here */
+        const chat = live && (d.cmdVia === 'chat' || (Array.isArray(d.via) && !d.via.includes('socket')));
+        const who = chat ? 'The side panel\'s AI chat is working on this page'
+          : 'An AI session is driving this overlay';
         c.title = !live ? 'No AI session'
-          : d.busy ? `An AI session is driving this overlay — running ${cmd} · ${acted}`
-          : cmd ? `An AI session is driving this overlay — just ran ${cmd} · ${acted}`
+          : d.busy ? `${who} — running ${cmd} · ${acted}`
+          : cmd ? `${who} — just ran ${cmd} · ${acted}`
+          : chat ? `${who} — writing its reply · ${acted}`
           : `An AI session is connected and holding · ${acted}`;
         c.setAttribute('aria-label', c.title);
         api.onState?.('driver', d || null);
