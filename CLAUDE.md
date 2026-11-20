@@ -880,6 +880,20 @@ read. The first version reused `U.labelOf` and reported a textarea's contents
 inside `main`'s label; the test that caught it now covers a password, a
 textarea and an editable region.
 
+**Pins are how a person says "this"** to a model that cannot see their
+pointer, so `page` lists them first (`pinned`), each described like a part,
+with `like` naming the repeated component it is one of. This happens only
+while the overlay is ON: with it off, no pin is on screen, so none is
+offered, and a note says so.
+
+**What a person typed is not a name.** `U.labelOf` names pins everywhere: the
+panel's rows, the door's pin list, and the perf tool's blame in the report.
+It used to read a container's whole text, so a pinned card holding an
+editable region carried the typed text out through all three. It now
+leaves fields and editable regions out and reads a container around them.
+Only a container that holds one is walked, so an ordinary hover still costs
+one `innerText`.
+
 **Gestures, not tool names.** `click`, `drag` and `point` dispatch the
 pointer events a hand would, on the page, and whatever runtime is armed
 answers — a box for the lasso, a probe for paint. The file names no tool, so
@@ -1070,6 +1084,9 @@ DRAFTS, THE PERSON DECIDES`, checked by breaking it.
   chip never claims them. `ModsApp.decide(id, keep)` acts only if that id is
   still the one on trial. A preview replaced, or taken off by any other door,
   leaves its card with nothing to keep.
+- **"This" is a pin.** The model reads the person's pins first (`page`'s
+  `pinned`), and the chat shows how many it will read as “this”. It shows
+  them only while the overlay is on, because only then is a pin on screen.
 - **The history only grows.** A reply that did not finish is dropped whole:
   stopped, refused, cut off at `max_tokens` holding a tool call, or
   unreadable. Its words come off the screen and never go back to the model.

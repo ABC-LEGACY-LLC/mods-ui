@@ -3,6 +3,25 @@
      ====================================================================== */
   import { CONFIG } from './config.js';
 
+  /* Where a person types: fields, and regions they can edit. */
+  const EDITABLE = '[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
+  const TYPED = `input, textarea, select, ${EDITABLE}`;
+
+  /** `el`'s words without anything typed into it. The common case (nothing
+   *  typed inside) is the browser's own innerText; only a container that
+   *  holds a field is walked, so a hover over an ordinary card pays nothing. */
+  function wordsOf(el) {
+    if (el.matches?.(TYPED) || el.closest?.(EDITABLE)) return '';
+    if (!el.querySelector?.(TYPED)) return el.innerText || el.textContent || '';
+    let t = '';
+    const walk = el.ownerDocument.createTreeWalker(el, 0x1 | 0x4, {   // elements, text
+      acceptNode: (n) => (n.nodeType === 1 && n.matches(`${TYPED}, script, style`) ? 2 : 1),   // REJECT : ACCEPT
+    });
+    // a label is a few words: stop once there are more than it can show
+    for (let n = walk.nextNode(); n && t.length < 200; n = walk.nextNode()) if (n.nodeType === 3) t += n.data + ' ';
+    return t;
+  }
+
   export const U = {
     /**
      * Math.round breaks ties toward +Infinity, so +2.5 became 3 (off a 2px
@@ -159,8 +178,16 @@
       return chain.join(' > ');
     },
     // human-readable name for a pin row: the element's own text, else a selector
+    /**
+     * A short name for `el`: its words, else its tag. WHAT A PERSON TYPED IS
+     * NOT A NAME. A field's own text and an editable region's text are left
+     * out, and a container holding either is read around them. This label
+     * reaches the panel's rows, the report and the AI door's pin list, so
+     * reading the whole text content put whatever was typed into an editable
+     * region inside a pinned card into all three.
+     */
     labelOf(el) {
-      const t = (el.innerText || el.textContent || '').trim().replace(/\s+/g, ' ');
+      const t = wordsOf(el).trim().replace(/\s+/g, ' ');
       if (t) return t.length <= 34 ? t : t.slice(0, 31) + '…';
       const cls = [...el.classList].filter((c) => !c.startsWith('debug-overlay-'))[0];
       return el.tagName.toLowerCase() + (el.id ? '#' + el.id : cls ? '.' + cls : '');

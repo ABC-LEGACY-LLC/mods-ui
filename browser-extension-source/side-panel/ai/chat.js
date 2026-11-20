@@ -24,7 +24,7 @@ import { View } from './view.js';
 
 const $ = (s) => document.querySelector(s);
 const chats = new Map();      // tab id → { messages, items, origin, busy, notes }
-let tabId = null, origin = '', post = () => {};
+let tabId = null, origin = '', pinned = 0, powered = false, post = () => {};
 
 const chatOf = (tab) => {
   let c = chats.get(tab);
@@ -77,9 +77,20 @@ function render() {
   const c = tabId != null ? chatOf(tabId) : null;
   if (c) for (const item of c.items) log.append(View.draw(item, on));
   if (c && !c.items.length) log.append(Object.assign(document.createElement('div'), {
-    className: 'hint', textContent: 'Say what to change on this page, e.g. “make the table rows more compact”.' }));
+    className: 'hint', textContent: 'Say what to change on this page, e.g. “make the table rows more compact”. ' +
+      'To point at something, pin it on the page first: the AI reads your pins as “this”.' }));
   log.scrollTop = log.scrollHeight;
   controls();
+  pins();
+}
+/** The pins on the page in view, which the model reads as "this" — only
+ *  while the overlay is on, because only then is any pin on screen. */
+function pins() {
+  const line = $('#chatPins');
+  const n = powered ? pinned : 0;
+  line.hidden = !n;
+  line.textContent = n ? `${n} element${n === 1 ? '' : 's'} pinned on the page — ` +
+    `the AI reads ${n === 1 ? 'it' : 'them'} as “this”.` : '';
 }
 function controls() {
   const c = tabId != null ? chats.get(tabId) : null;
@@ -199,10 +210,15 @@ export const Chat = {
     if (tab === tabId) return;
     tabId = tab;
     origin = '';   // the new tab's page says whose it is when it connects; until then, nobody's
+    pinned = 0;    // and how many pins it holds, and whether they show
+    powered = false;
     render();
   },
   /** Whose page this connection speaks for. */
   page(o) { origin = String(o || ''); },
+  /** How many pins that page holds, and whether its overlay is on. */
+  pins(n) { pinned = Number(n) || 0; pins(); },
+  power(v) { powered = !!v; pins(); },
   /** The page's mods state: a card whose preview is no longer the one on
    *  trial cannot be kept any more, whoever took it off. */
   mods(m) {

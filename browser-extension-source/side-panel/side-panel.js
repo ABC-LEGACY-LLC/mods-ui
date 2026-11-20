@@ -380,6 +380,7 @@ const render = {
     body.dataset.on = v ? '1' : '';
     $('#power').setAttribute('aria-pressed', String(!!v));
     $('#power .st').textContent = v ? 'ON' : 'OFF';
+    Chat.power(v);
   },
   tools([bands, coreV]) {
     if (coreV && coreV !== VERSION) return mode('stale');
@@ -410,6 +411,7 @@ const render = {
   count([n]) {
     $('[data-c]').textContent = n ? String(n) : '';
     $('#views [data-view="pins"] .n').textContent = n ? String(n) : '';
+    Chat.pins(n);
   },
   /* the mods painting this page: the count on the Mods view button, with a
      "+1" while one is on trial, so the side panel admits a changed page the

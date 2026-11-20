@@ -36,7 +36,9 @@ import { Controller } from './controller.js';
 import { ModsApp } from './mods.js';
 import { PageModel } from './page-model.js';
 
-/** One pin, as data a reader can locate it by. */
+/** One pin, as data a reader can locate it by. U.labelOf leaves out what
+ *  a person typed, so a pinned card holding an editable region does not
+ *  carry its text out through here. */
 function pack(p) {
   return { id: p.id, kind: p.kind, selector: U.selectorOf(p.el),
            label: U.labelOf(p.el), rect: rectOf(p.el) };

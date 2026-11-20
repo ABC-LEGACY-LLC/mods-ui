@@ -1,4 +1,4 @@
-/* Debug Overlay v3.8.208 — the extension gate */
+/* Debug Overlay v3.8.209 — the extension gate */
 
 /*
 HOW TO USE
@@ -502,7 +502,7 @@ HOW TO USE
     // manifest that ships it, and an overlay that cannot say which version it
     // is makes a stale install look exactly like a current one — which is the
     // failure this project has already had once, from the other end.
-    VERSION: "3.8.208",
+    VERSION: "3.8.209",
     // Substituted like VERSION, from release.json: the MANIFEST the extension
     // publishes, which is the one file that moves with every release. It was
     // the userscript's meta header until that gate was withdrawn — and that
@@ -593,9 +593,11 @@ HOW TO USE
       MAX_PACKAGE_MODS: 100
     },
     /* What `page` (the AI door's read of a page, app/page-model.js) may
-       spend: elements scanned, entries returned, and how often a component
-       must repeat before it is reported as one ("button.btn ×24"). */
-    PAGE_MODEL: { SCAN: 5e3, MAX: 120, REPEAT: 3 },
+       spend: elements scanned, entries returned, how often a component must
+       repeat before it is reported as one ("button.btn ×24"), and how many
+       of the person's pins it describes (a lasso can pin hundreds; the
+       first ones are what "this" means). */
+    PAGE_MODEL: { SCAN: 5e3, MAX: 120, REPEAT: 3, PINNED: 20 },
     TOOLS_KEY: "__debug_overlay_tools",
     SETTINGS_KEY: "__debug_overlay_settings",
     // Which tool ids this install has already met. Without it a saved armed
@@ -1285,6 +1287,20 @@ HOW TO USE
   });
 
   // src/core/utils.js
+  var EDITABLE = '[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
+  var TYPED = `input, textarea, select, ${EDITABLE}`;
+  function wordsOf(el2) {
+    if (el2.matches?.(TYPED) || el2.closest?.(EDITABLE)) return "";
+    if (!el2.querySelector?.(TYPED)) return el2.innerText || el2.textContent || "";
+    let t = "";
+    const walk = el2.ownerDocument.createTreeWalker(el2, 1 | 4, {
+      // elements, text
+      acceptNode: (n) => n.nodeType === 1 && n.matches(`${TYPED}, script, style`) ? 2 : 1
+      // REJECT : ACCEPT
+    });
+    for (let n = walk.nextNode(); n && t.length < 200; n = walk.nextNode()) if (n.nodeType === 3) t += n.data + " ";
+    return t;
+  }
   var U = {
     /**
      * Math.round breaks ties toward +Infinity, so +2.5 became 3 (off a 2px
@@ -1428,8 +1444,16 @@ HOW TO USE
       return chain.join(" > ");
     },
     // human-readable name for a pin row: the element's own text, else a selector
+    /**
+     * A short name for `el`: its words, else its tag. WHAT A PERSON TYPED IS
+     * NOT A NAME. A field's own text and an editable region's text are left
+     * out, and a container holding either is read around them. This label
+     * reaches the panel's rows, the report and the AI door's pin list, so
+     * reading the whole text content put whatever was typed into an editable
+     * region inside a pinned card into all three.
+     */
     labelOf(el2) {
-      const t = (el2.innerText || el2.textContent || "").trim().replace(/\s+/g, " ");
+      const t = wordsOf(el2).trim().replace(/\s+/g, " ");
       if (t) return t.length <= 34 ? t : t.slice(0, 31) + "…";
       const cls = [...el2.classList].filter((c) => !c.startsWith("debug-overlay-"))[0];
       return el2.tagName.toLowerCase() + (el2.id ? "#" + el2.id : cls ? "." + cls : "");
@@ -8528,7 +8552,7 @@ ${decl.join("\n")}
   var FIELDS2 = /* @__PURE__ */ new Set(["INPUT", "TEXTAREA", "SELECT"]);
   var TEXT_MOST = 34;
   function ownText(el2) {
-    if (FIELDS2.has(el2.tagName) || el2.closest('[contenteditable=""], [contenteditable="true"]')) return "";
+    if (FIELDS2.has(el2.tagName) || el2.closest('[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]')) return "";
     let t = "";
     for (const n of el2.childNodes) if (n.nodeType === 3) t += n.data;
     t = t.trim().replace(/\s+/g, " ");
@@ -8589,11 +8613,30 @@ ${decl.join("\n")}
         const v = visible(c.el);
         if (v) repeats.push({ selector: c.selector, count: c.n, example: U.selectorOf(c.el), style: styleOf(v.cs) });
       }
+      const repeated = new Set(repeats.map((r) => r.selector));
+      const pinned = [];
+      let pins = 0, unseen = 0;
+      for (const p of State.enabled ? State.pins : []) {
+        if (!p.el || !document.contains(p.el) || ours(p.el)) continue;
+        pins++;
+        if (pinned.length >= P.PINNED) continue;
+        const v = visible(p.el);
+        if (!v) {
+          unseen++;
+          continue;
+        }
+        const cls = [...p.el.classList].find((c) => !c.startsWith("debug-overlay-"));
+        const like = cls && `${U.ident(p.el.localName)}.${U.ident(cls)}`;
+        pinned.push({ pin: p.id, ...partOf(p.el, v), ...like && repeated.has(like) ? { like } : {} });
+      }
       return {
         url: location.origin + location.pathname,
         title: document.title,
         viewport: [innerWidth, innerHeight],
         page: bcs ? styleOf(bcs) : null,
+        pinned,
+        ...!State.enabled && State.pins.length ? { pinnedNote: `${State.pins.length} pinned, but the overlay is off, so no pin is on screen` } : {},
+        ...pins > pinned.length ? { pinnedNote: `${pins} pinned, ${pinned.length} described` + (unseen ? ` · ${unseen} not rendered` : "") + (pins - pinned.length - unseen ? ` · ${pins - pinned.length - unseen} past the first ${P.PINNED}` : "") } : {},
         parts,
         repeats,
         scanned: Math.min(scanned, P.SCAN),

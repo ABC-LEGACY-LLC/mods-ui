@@ -4838,7 +4838,9 @@ console.log('\nA PAGE DESCRIBES ITSELF');
     '<textarea class="note">other-secret</textarea>' +
     '<div role="textbox" contenteditable="true">typed-secret</div></form>' +
     '<button class="btn">A</button><button class="btn">B</button><button class="btn">C</button>' +
-    '<button class="btn">D</button><button class="btn">E</button></main></body></html>',
+    '<button class="btn">D</button><button class="btn">E</button>' +
+    '<section class="card"><h3>Notes</h3><div contenteditable="true">typed-in-card</div></section>' +
+    '</main></body></html>',
     { url: 'https://example.test/loads', pretendToBeVisual: true, runScripts: 'outside-only',
       virtualConsole: new VirtualConsole() }).window;
   w.localStorage.setItem('__debug_overlay_seen', JSON.stringify(idsOnDisk));
@@ -4870,6 +4872,44 @@ console.log('\nA PAGE DESCRIBES ITSELF');
     !/hunter2-secret|other-secret|typed-secret/.test(JSON.stringify(reply)) &&
     tags.includes('div'),
     (JSON.stringify(reply).match(/.{30}(hunter2-secret|other-secret|typed-secret).{10}/) || ['(clean)'])[0]);
+
+  /* WHAT THE PERSON POINTED AT. Pinning is how a person says "this" to a
+     model that cannot see their pointer, so the pins come first, described
+     like parts — and a pinned field, or a form holding typed text, is
+     described without what was typed, here and in the door's own pin list. */
+  const door = (cmd, args = []) => {
+    let r = null;
+    listener({ type: 'debug-overlay-remote', cmd, args }, { id: 'ext-1' }, (x) => { r = x; });
+    return r;
+  };
+  for (const sel of ['h1', 'input.pw', 'button.btn', 'form', 'section.card']) door('pin', [sel]);
+  ok('with the overlay off no pin is on screen, so none is offered as "this"',
+    (() => { const r = door('page'); return !!(r && r.ok && r.result.pinned.length === 0 &&
+                                               /overlay is off/.test(r.result.pinnedNote || '')); })(),
+    JSON.stringify((door('page') || {}).result || {}).slice(0, 160));
+  door('power', [true]);
+  const again = door('page');
+  const pinned = again && again.ok ? again.result.pinned || [] : [];
+  ok('the person\'s pins come first, in pin order, each by an address that finds it',
+    pinned.map((p) => `${p.pin}:${p.tag}`).join() === '1:h1,2:input,3:button,4:form,5:section' &&
+    pinned.every((p) => w.document.querySelectorAll(p.address).length === 1) && pinned[0].text === 'Loads',
+    JSON.stringify(pinned).slice(0, 240));
+  ok('…a pinned field, or a form around typed text, is described without what was typed',
+    pinned.length === 5 && !/hunter2-secret|other-secret|typed-secret|typed-in-card/.test(JSON.stringify(again)),
+    (JSON.stringify(again).match(/.{30}(hunter2-secret|other-secret|typed-secret|typed-in-card).{10}/) || ['(clean)'])[0]);
+  ok('…and one of a repeated component names it, so "all of these" has a selector',
+    !!pinned[2] && pinned[2].like === 'button.btn', JSON.stringify(pinned[2] || {}));
+  /* …and U.labelOf, which names pins everywhere (the panel's rows, the
+     door's pin list, the perf tool's blame in the report), reads a
+     container AROUND what was typed into it rather than through it. */
+  const listed = door('pins');
+  const named = listed && listed.ok ? Object.fromEntries(listed.result.map((p) => [p.id, p.label])) : {};
+  ok('a pin is named by its words, and never by what was typed inside it',
+    named[1] === 'Loads' && named[4] === 'form' && named[5] === 'Notes' &&
+    !/typed-secret|other-secret|typed-in-card/.test(JSON.stringify(listed)), JSON.stringify(named));
+  const rows = [...w.document.querySelectorAll('#__debug-overlay-root *')].map((n) => n.textContent).join(' ');
+  ok('…and nothing the overlay drew on the page says it either',
+    !/typed-secret|other-secret|typed-in-card/.test(rows), (rows.match(/.{20}(typed-[a-z-]+|other-secret).{10}/) || ['(clean)'])[0]);
   w.close();
 }
 
@@ -5052,6 +5092,15 @@ let chatChecked = false;
         !pageSide().includes(KEY) && $('#chatKey').value === '',
         'the key was found on the page side, or the box did not appear');
 
+      /* ---- WHAT "THIS" MEANS ------------------------------------------ */
+      door({ type: 'debug-overlay-remote', cmd: 'power', args: [true] }, { id: 'ext-1' }, () => {});
+      door({ type: 'debug-overlay-remote', cmd: 'pin', args: ['#t'] }, { id: 'ext-1' }, () => {});
+      door({ type: 'debug-overlay-session', live: false }, { id: 'ext-1' }, () => {});   // that was a hand, not a session
+      await waitFor(() => !$('#chatPins').hidden);
+      ok('a pin on the page is shown in the chat as what “this” will mean',
+        !$('#chatPins').hidden && /^1 element pinned on the page/.test($('#chatPins').textContent),
+        $('#chatPins').textContent || '(hidden)');
+
       /* ---- ONE MESSAGE: read, preview, explain ----------------------- */
       const mid = {};
       script.push(
@@ -5095,6 +5144,12 @@ let chatChecked = false;
         ? m.content.includes('AI: save') : m.content.some((x) => x.type === 'text' && x.text.includes('AI: save'))));
       ok('the page\'s own text reaches the model only inside a tool result, never as the person\'s words',
         inResult && !inWords, JSON.stringify(read).slice(0, 240));
+      const pageResult = read.flatMap((m) => (Array.isArray(m.content) ? m.content : []))
+        .find((x) => x.type === 'tool_result' && x.tool_use_id === 'tu_2');
+      const first = (() => { try { return JSON.parse(pageResult.content).pinned[0]; } catch { return null; } })();
+      ok('…and the model reads the person\'s pin first, by the address of the element they chose',
+        !!first && cw.document.querySelector(first.address) === cw.document.getElementById('t') &&
+        /"pinned"/.test(b.system || ''), JSON.stringify(first));
       ok('…and a field\'s value never reaches it at all',
         !calls.some((c) => JSON.stringify(c.body).includes('hunter2-secret')), 'the password left the browser');
       ok('the preview is painted on the real page while the turn runs',
@@ -5236,6 +5291,11 @@ let chatChecked = false;
       await waitFor(() => cards().length === 4);
       ok('…and coming back shows this one again, cards and all',
         cards().length === 4 && cards()[0].dataset.state === 'kept', cards().map((c) => c.dataset.state).join(', '));
+      door({ type: 'debug-overlay-remote', cmd: 'power', args: [false] }, { id: 'ext-1' }, () => {});
+      door({ type: 'debug-overlay-session', live: false }, { id: 'ext-1' }, () => {});
+      await waitFor(() => $('#chatPins').hidden);
+      ok('with the overlay off no pin is on screen, and the chat stops offering one as “this”',
+        $('#chatPins').hidden, $('#chatPins').textContent);
       $('#chatForget').click();
       ok('Forget key forgets it, and the chat asks for one again',
         !(sw.localStorage.getItem('debug-overlay-ai') || '').includes(KEY) &&

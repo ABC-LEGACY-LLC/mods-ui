@@ -226,6 +226,7 @@
   #chatLog .card:not([data-state="trial"]) { border-color: var(--debug-overlay-line); }
   #chatLog .card[data-state="kept"] .st { color: var(--debug-overlay-accent); }
   #chatStatus { font-size: 11px; color: var(--debug-overlay-info); min-height: 15px; margin: 0 0 4px; }
+  #chatPins { font-size: 11px; color: var(--debug-overlay-accent); margin: 0 0 4px; line-height: 1.35; }
 </style>
 </head>
 <body data-mode="waiting">
@@ -279,6 +280,10 @@
       <div id="chatMain" hidden>
         <div id="chatLog" aria-live="polite"></div>
         <div id="chatStatus" role="status"></div>
+        <!-- what "this" means: the pins on the page, which the model reads
+             first. Said here because a person cannot otherwise know that
+             pinning is how to point at something for the AI. -->
+        <p id="chatPins" hidden></p>
         <textarea id="chatIn" rows="2" spellcheck="true" aria-label="Your message"
           placeholder="What should change on this page?"></textarea>
         <div class="rmrow">

@@ -283,7 +283,9 @@ const TOOLS = [
      a closed grammar: the AI drafts it, previews it on the real page, and
      saves it only once the person has agreed to keep it. */
   { name: 'page',
-    description: 'What this page is made of, for drafting a mod without seeing it: the page\'s own colour, ' +
+    description: 'What this page is made of, for drafting a mod without seeing it: first the elements the person ' +
+      'PINNED (what they mean by "this"), each with its address and look and "like" naming the repeated component ' +
+      'it is one of; then the page\'s own colour, ' +
       'background and type; its PARTS (header, nav, main, tables, headings, forms, anything with a role), each ' +
       'with an ADDRESS a rule can bind to, its size and its computed colour, background, font and corner; and ' +
       'its REPEATED components ("button.btn" ×24) with a selector a "match":"all" rule can use. Never the value ' +

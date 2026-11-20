@@ -15,6 +15,12 @@
      where this project is heading. It reads the RENDERED page the way
      every tool here does, so what it reports is what is on screen.
 
+     WHAT THE PERSON POINTED AT comes first: `pinned` is every element they
+     pinned, described like a part, with `like` naming the repeated
+     component it is one of. Pinning is how a person says "this" to a model
+     that cannot see their pointer, and an address read off the element they
+     chose beats any address a model could guess from a description.
+
      WHAT IT NEVER SENDS: the value of any field. A part's text is its OWN
      text, read from its direct text nodes, never its descendants' text.
      The first version used U.labelOf, which reads textContent, and the
@@ -24,6 +30,7 @@
      model, and a password does not travel just because it is on screen.
    ====================================================================== */
 import { CONFIG } from '../core/config.js';
+import { State } from '../core/state.js';
 import { U } from '../core/utils.js';
 
 const P = CONFIG.PAGE_MODEL;
@@ -34,7 +41,7 @@ const TEXT_MOST = 34;   // as long as a pin row's label, and as short
 /** An element's own words: its direct text nodes, collapsed and cut short.
  *  Nothing from a descendant, nothing from a field or an editable region. */
 function ownText(el) {
-  if (FIELDS.has(el.tagName) || el.closest('[contenteditable=""], [contenteditable="true"]')) return '';
+  if (FIELDS.has(el.tagName) || el.closest('[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]')) return '';
   let t = '';
   for (const n of el.childNodes) if (n.nodeType === 3) t += n.data;
   t = t.trim().replace(/\s+/g, ' ');
@@ -106,11 +113,36 @@ export const PageModel = {
       if (v) repeats.push({ selector: c.selector, count: c.n, example: U.selectorOf(c.el), style: styleOf(v.cs) });
     }
 
+    /* The person's pins, in pin order. `like` is the repeated component an
+       element is one of, so "all of these" has a match-all selector to hand.
+       ONLY WHILE THE OVERLAY IS ON: pins are drawn by the overlay, so with it
+       off nothing on screen shows them, and "this" cannot mean a mark the
+       person cannot see. */
+    const repeated = new Set(repeats.map((r) => r.selector));
+    const pinned = [];
+    let pins = 0, unseen = 0;
+    for (const p of (State.enabled ? State.pins : [])) {
+      if (!p.el || !document.contains(p.el) || ours(p.el)) continue;
+      pins++;
+      if (pinned.length >= P.PINNED) continue;
+      const v = visible(p.el);
+      if (!v) { unseen++; continue; }
+      const cls = [...p.el.classList].find((c) => !c.startsWith('debug-overlay-'));
+      const like = cls && `${U.ident(p.el.localName)}.${U.ident(cls)}`;
+      pinned.push({ pin: p.id, ...partOf(p.el, v), ...(like && repeated.has(like) ? { like } : {}) });
+    }
+
     return {
       url: location.origin + location.pathname,
       title: document.title,
       viewport: [innerWidth, innerHeight],
       page: bcs ? styleOf(bcs) : null,
+      pinned,
+      ...(!State.enabled && State.pins.length
+        ? { pinnedNote: `${State.pins.length} pinned, but the overlay is off, so no pin is on screen` } : {}),
+      ...(pins > pinned.length ? { pinnedNote: `${pins} pinned, ${pinned.length} described` +
+        (unseen ? ` · ${unseen} not rendered` : '') +
+        (pins - pinned.length - unseen ? ` · ${pins - pinned.length - unseen} past the first ${P.PINNED}` : '') } : {}),
       parts,
       repeats,
       scanned: Math.min(scanned, P.SCAN),
