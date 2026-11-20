@@ -68,7 +68,9 @@ export function readme(pkg, status) {
       const sets = Object.entries(r.set).map(([p, v]) => `${p}: ${v}`).join('; ');
       const s = st && st.rules[i];
       const was = !s ? 'not on the exporting page'
-        : s.state === 'ambiguous' ? `matched ${s.n} elements, not applied` : s.state;
+        : s.state === 'ambiguous' ? `matched ${s.n} elements, not applied`
+          : s.state === 'too-many' ? `matched ${s.n} elements, too broad, not applied`
+            : s.state === 'bound' && r.match === 'all' ? `bound to ${s.n} elements` : s.state;
       out.push(`| \`${cell(r.target)}\` | ${cell(sets)} | ${was} |`);
     });
     out.push('');

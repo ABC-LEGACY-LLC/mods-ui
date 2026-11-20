@@ -994,7 +994,11 @@ that was checked by breaking it.
   binds only when it names exactly one page element. `missing` and `ambiguous`
   are shown on the panel and not painted. The bound element is stamped
   (`CONFIG.MODS.ATTR`) and the sheet selects the stamp, with `!important`,
-  later mods winning.
+  later mods winning. A rule that says `"match": "all"` MEANS many and binds
+  every element its target names, up to `CONFIG.MODS.MAX_MATCH` (past it:
+  `too-many`, painted nowhere). An address that merely happens to match
+  several stays ambiguous. Rows a live page adds later are stamped by
+  `topUp()` without a repaint.
 - **Painted whatever power says.** `ModsApp.init()` runs from boot before power
   is restored, so a page someone chose to change looks changed on every visit.
   The bar's MOD chip admits it even with the overlay off: a page that looks

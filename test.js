@@ -4598,7 +4598,16 @@ let modsChecked = false;
       const fresh = b.w.document.createElement('table');
       fresh.id = 'loads';
       b.$('#loads').replaceWith(fresh);
-      await new Promise((r) => setTimeout(r, 450));
+      /* Waited for by TURNS, never by the clock. Other blocks in this suite
+         block the process for seconds (busy-waits, big documents). Measured:
+         one 25ms sleep took 3156ms, so a wall-clock deadline expired during
+         the stall, and the first wake-up ran this check BEFORE the engine's
+         own overdue timer, which was next in the same timers phase. Each
+         turn here yields to the timers phase, so an overdue re-bind always
+         gets its turn; a real failure still fails after the last turn. */
+      for (let turn = 0; turn < 200 && !/\btidy\.0\b/.test(stampOf(b.$('#loads'))); turn++) {
+        await new Promise((r) => setTimeout(r, 25));
+      }
       ok('a re-rendered element is bound again, without a reload',
         /\btidy\.0\b/.test(stampOf(b.$('#loads'))), stampOf(b.$('#loads')) || '(not stamped)');
 
@@ -4749,6 +4758,70 @@ let shareChecked = false;
   })();
 }
 
+console.log('\nONE RULE, MANY ELEMENTS');
+/**
+ * "Every cell of this table", "every primary button": a rule that MEANS
+ * many says `match: "all"`, and binds every element its target names. An
+ * address that merely happens to match several stays ambiguous, because
+ * the two are different claims. A live page that keeps adding rows gets
+ * the new ones stamped without a repaint, and a target so broad it matches
+ * past MAX_MATCH paints nothing and says so.
+ */
+let manyChecked = false;
+{
+  const opts = { url: 'https://example.test/', pretendToBeVisual: true,
+                 runScripts: 'outside-only', virtualConsole: new VirtualConsole() };
+  const w = new JSDOM('<!doctype html><html><head></head><body><ul id="list">' +
+    '<li class="item">a</li><li class="item">b</li><li class="item">c</li></ul>' +
+    '<div id="many"></div></body></html>', opts).window;
+  w.localStorage.setItem('__debug_overlay_seen', JSON.stringify(idsOnDisk));
+  let listener = null;
+  w.chrome = { runtime: { id: 'ext-1', onMessage: { addListener: (f) => { listener = f; } },
+                          getManifest: () => ({ version: '0' }) } };
+  w.eval(source);
+  const ask = (cmd, args) => new Promise((resolve) => {
+    const kept = listener({ type: 'debug-overlay-remote', cmd, args }, { id: 'ext-1' }, resolve);
+    if (!kept) setTimeout(() => resolve(undefined), 0);
+  });
+  const stamped = () => [...w.document.querySelectorAll('li.item')]
+    .filter((li) => /\bmany\.0\b/.test(li.getAttribute('data-debug-overlay-mod') || '')).length;
+  const doc = (rule) => ({ format: 1, id: 'many', label: 'Many', rules: [rule] });
+
+  (async () => {
+    try {
+      const pv = await ask('mod_preview', [doc({ target: 'li.item', match: 'all', set: { color: 'red' } })]);
+      const r0 = pv && pv.ok ? pv.result.rules[0] : {};
+      ok('a rule that says match: "all" binds every element its target names',
+        r0.state === 'bound' && r0.matches === 3 && stamped() === 3, JSON.stringify(pv).slice(0, 200));
+      const li = w.document.createElement('li');
+      li.className = 'item';
+      w.document.getElementById('list').append(li);
+      // waited for by turns, not by the clock: the reason is at the re-render check
+      for (let turn = 0; turn < 200 && stamped() < 4; turn++) {
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      ok('…and a row the page adds later is stamped too, without a reload', stamped() === 4,
+        `${stamped()} of 4 stamped`);
+      const odd = await ask('mod_preview', [doc({ target: 'li.item', match: 'some', set: { color: 'red' } })]);
+      ok('match takes "one" or "all", and nothing else', odd && !odd.ok && /match: "one" \(the default\) or "all"/.test(odd.error),
+        JSON.stringify(odd));
+      /* The 2001 nodes arrive only now. Booting the overlay over them took
+         3.7s of blocked process in jsdom, which stalled every other block in
+         the suite, the MCP stage's 20s budget included. */
+      w.document.getElementById('many').innerHTML = '<i class="dot"></i>'.repeat(2001);
+      const broad = await ask('mod_preview', [doc({ target: 'i.dot', match: 'all', set: { color: 'red' } })]);
+      const rb = broad && broad.ok ? broad.result.rules[0] : {};
+      ok('a target matching past MAX_MATCH is too broad: shown, counted, and painted nowhere',
+        rb.state === 'too-many' && rb.matches === 2001 && !w.document.querySelector('i.dot[data-debug-overlay-mod]'),
+        JSON.stringify(broad).slice(0, 200));
+    } catch (e) {
+      ok('the many-elements block ran to the end', false, String((e && e.stack) || e));
+    }
+    manyChecked = true;
+    w.close();
+  })();
+}
+
 console.log('\nONE SESSION, ONE TOKEN, ONE BROWSER');
 /**
  * The MCP server (mcp/index.js), end to end: a real child process on a real
@@ -4762,7 +4835,13 @@ let mcpChecked = false;
   const { spawn } = require('child_process');
   const net = require('net');
   const done = (why) => { if (why) ok('the MCP block ran to the end', false, why); mcpChecked = true; };
-  const guard = setTimeout(() => done('timed out after 20s'), 20000);
+  /* A hang detector, not a speed limit: it counts from the moment this block
+     starts, and everything else in the suite (synchronous checks, booting
+     jsdom windows, other blocks' continuations) runs inside that window
+     too. 20s was enough until the mods blocks joined; measured, it then
+     expired on about one run in three while the server itself answered
+     every frame. A real hang still fails, by name, here or at the gate. */
+  const guard = setTimeout(() => done('timed out after 45s'), 45000);
   guard.unref();
   (async () => {
     // a free port, so a parallel run or a live session never collides
@@ -5998,8 +6077,13 @@ bar.querySelector('[data-sweep]').dispatchEvent(new window.MouseEvent('click', {
  * with the code. An intermittently red suite gets re-run until it is green,
  * which is the same "green by luck" the crash guard above exists to stop.
  */
+/* The deadline is generous on purpose: it is only ever reached when a stage
+   hangs or the process is stalled. The final gate below turns "gave up
+   waiting" into named failures, so a long wait costs time, never truth. */
 function whenPainted(ready, run, waited = 0) {
-  if (ready() || waited > 4000) return run();
+  // past the slowest stage's own guard (MCP, 45s), so that guard names the
+  // stage before this deadline gives up on everything
+  if (ready() || waited > 60000) return run();
   setTimeout(() => whenPainted(ready, run, waited + 25), 25);
 }
 
@@ -6076,11 +6160,25 @@ console.log('\nINTERACTION PERFORMANCE');
     'an element can leave the page without the list changing; sync() is what disconnects it');
 }
 
-whenPainted(() => perfChecked && sidePanelChecked && storageChecked && updaterRan &&
-                  settleChecked && capChecked && remoteChecked && mcpChecked && modsChecked && shareChecked &&
+/* EVERY ASYNC STAGE, BY NAME. whenPainted gives up at its deadline and runs
+   the final block anyway, and the final block ends in process.exit. So a
+   stage still running at that moment simply never ran its remaining
+   assertions, and the suite exited GREEN with them missing. A broken
+   re-bind showed this: its assertion never printed and the exit code was 0,
+   the failure this file's header warns about, arriving by a different door.
+   Unfinished is now a failure, named. */
+const STAGES = () => ({ perfChecked, sidePanelChecked, storageChecked, updaterRan, settleChecked,
+                        capChecked, remoteChecked, mcpChecked, modsChecked, shareChecked, manyChecked });
+whenPainted(() => Object.values(STAGES()).every(Boolean) &&
                  
                   window.document.querySelector('#__debug-overlay-root .debug-overlay-flag') &&
                   w3.document.querySelector('#__debug-overlay-root .debug-overlay-badge'), () => {
+  console.log('\nEVERY ASYNC STAGE FINISHED');
+  for (const [name, done] of Object.entries(STAGES())) {
+    ok(`${name} ran to the end`, done,
+      'it was still running when the gate gave up — its remaining assertions never ran');
+  }
+
   console.log('\nREVIEW FIXES (after a frame)');
   pendingChecks.forEach((fn) => fn());
 

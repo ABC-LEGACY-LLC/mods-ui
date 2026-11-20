@@ -9,7 +9,8 @@
        "where": { "path": "/loads" },        // this page only, or "*" for the whole site
        "rules": [
          { "target": "#loads > table", "set": { "font-size": "13px" } },
-         { "target": "div.promo-banner", "set": { "display": "none" } }
+         { "target": "div.promo-banner", "set": { "display": "none" } },
+         { "target": "td", "match": "all", "set": { "padding": "4px" } }
        ]
      }
 
@@ -19,6 +20,11 @@
 
      `target` is an ADDRESS, the same kind U.selectorOf writes: the engine
      looks it up and binds the rule only when it names exactly one element.
+     `"match": "all"` says the author MEANT many ("every cell of this
+     table"): the rule then binds every element the target names, up to
+     CONFIG.MODS.MAX_MATCH. It is a different claim, so it has to be said;
+     an address that happens to match several elements is still ambiguous
+     unless it says so.
      It is never written into a stylesheet. The engine stamps the element it
      found and writes its own selector for the stamp, so an address can only
      ever pick an element, never become CSS.
@@ -43,7 +49,9 @@ function parses(target) {
 function checkRule(rule, i, errors) {
   const at = `rules[${i}]`;
   if (!isRecord(rule)) { errors.push(`${at}: not an object`); return null; }
-  for (const k of Object.keys(rule)) if (k !== 'target' && k !== 'set') errors.push(`${at}.${k}: not a field a rule has`);
+  for (const k of Object.keys(rule)) if (!['target', 'set', 'match'].includes(k)) errors.push(`${at}.${k}: not a field a rule has`);
+  if (rule.match !== undefined && rule.match !== 'one' && rule.match !== 'all')
+    errors.push(`${at}.match: "one" (the default) or "all"`);
   const t = typeof rule.target === 'string' ? rule.target.trim() : '';
   if (!t || t.length > CONFIG.MODS.MAX_TARGET) errors.push(`${at}.target: an address of 1–${CONFIG.MODS.MAX_TARGET} characters`);
   else if (/debug-overlay/.test(t)) errors.push(`${at}.target: the overlay's own elements are not the page's to change`);
@@ -58,7 +66,7 @@ function checkRule(rule, i, errors) {
     if (c.ok) set[prop] = c.value;
     else errors.push(`${at}.set.${prop}: ${c.reason}`);
   }
-  return { target: t, set };
+  return rule.match === 'all' ? { target: t, match: 'all', set } : { target: t, set };
 }
 
 /**

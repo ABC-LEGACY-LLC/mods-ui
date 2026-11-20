@@ -101,13 +101,17 @@ export const ModsApp = {
     const out = Engine.status().map((m) => {
       const bound = m.rules.filter((r) => r.state === 'bound');
       const lost = m.rules.filter((r) => r.state !== 'bound');
-      const why = lost.map((r) => (r.state === 'ambiguous' ? `${r.target} matches ${r.n}` : `${r.target} not found`));
+      const why = lost.map((r) => (r.state === 'ambiguous' ? `${r.target} matches ${r.n}`
+        : r.state === 'too-many' ? `${r.target} matches ${r.n} — too broad to paint`
+          : `${r.target} not found`));
       const n = m.rules.length;
+      const els = bound.reduce((k, r) => k + r.n, 0);
       return {
         tag: m.preview ? 'preview' : lost.length ? `${bound.length}/${n}` : 'on',
         label: m.label,
         detail: lost.length ? why.join(' · ')
-          : `${n} rule${n === 1 ? '' : 's'} · ${m.where.path === '*' ? 'whole site' : 'this page'}`,
+          : `${n} rule${n === 1 ? '' : 's'} on ${els} element${els === 1 ? '' : 's'} · ` +
+            (m.where.path === '*' ? 'whole site' : 'this page'),
         accent: m.preview ? 'review' : lost.length ? 'warn' : undefined,
         el: bound.length ? bound[0].el : undefined,
         removable: true,

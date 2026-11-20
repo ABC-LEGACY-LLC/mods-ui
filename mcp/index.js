@@ -292,7 +292,8 @@ const TOOLS = [
       'is on trial. The document: {"format":1, "id":"compact-table", "label":"Compact table", ' +
       '"where":{"path":"/loads"} (or "*" for the whole site; defaults to this page), "rules":[{"target":' +
       '"<CSS selector naming exactly ONE element — use a selector from report or pins>", "set":{"font-size":' +
-      '"13px", "display":"none", …}}]}. Values are refused unless the vocabulary from `mods` admits them; no ' +
+      '"13px", "display":"none", …}}]}. A rule names ONE element unless it says "match":"all" — then it ' +
+      'changes EVERY element its target names (e.g. "td", "button.primary"), up to 2000. Values are refused unless the vocabulary from `mods` admits them; no ' +
       'url(), var() or anything else that reaches outside the value. Returns each rule\'s binding: a target ' +
       'that matches no element or several is NOT painted — fix the address, do not widen it. Show the ' +
       'person, then save or discard.',

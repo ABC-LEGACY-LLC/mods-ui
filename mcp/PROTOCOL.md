@@ -83,7 +83,8 @@ the list.
 
 A mod document is `{format: 1, id, label, description?, where: {path}, rules: [{target, set}]}`.
 `target` is a selector that must name exactly ONE page element; a rule whose target names
-none (`missing`) or several (`ambiguous`) is not painted. `set` maps property names to values,
+none (`missing`) or several (`ambiguous`) is not painted. A rule with `"match": "all"` instead
+binds EVERY element its target names, up to 2000 (`too-many` past that, and not painted). `set` maps property names to values,
 and both are held to the vocabulary `mods` returns. Mods are kept per origin, in the browser
 only, and painted on every visit whether or not the overlay is on.
 

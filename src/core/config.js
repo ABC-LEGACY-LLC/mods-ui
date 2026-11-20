@@ -74,6 +74,10 @@
       STYLE_ID: '__debug-overlay-mods',
       ATTR: 'data-debug-overlay-mod',
       MAX_RULES: 50,        // rules in one mod
+      // the most elements one `match: "all"` rule may paint. Past it the rule
+      // is shown as too broad and painted nowhere: an address matching
+      // thousands of nodes is almost always one written too loosely
+      MAX_MATCH: 2000,
       MAX_PROPS: 24,        // declarations in one rule
       MAX_TARGET: 300,      // characters in one target address
       MAX_VALUE: 200,       // characters in one value

@@ -1,4 +1,4 @@
-/* Debug Overlay v3.8.205 — the extension gate */
+/* Debug Overlay v3.8.206 — the extension gate */
 
 /*
 HOW TO USE
@@ -502,7 +502,7 @@ HOW TO USE
     // manifest that ships it, and an overlay that cannot say which version it
     // is makes a stale install look exactly like a current one — which is the
     // failure this project has already had once, from the other end.
-    VERSION: "3.8.205",
+    VERSION: "3.8.206",
     // Substituted like VERSION, from release.json: the MANIFEST the extension
     // publishes, which is the one file that moves with every release. It was
     // the userscript's meta header until that gate was withdrawn — and that
@@ -567,6 +567,10 @@ HOW TO USE
       ATTR: "data-debug-overlay-mod",
       MAX_RULES: 50,
       // rules in one mod
+      // the most elements one `match: "all"` rule may paint. Past it the rule
+      // is shown as too broad and painted nowhere: an address matching
+      // thousands of nodes is almost always one written too loosely
+      MAX_MATCH: 2e3,
       MAX_PROPS: 24,
       // declarations in one rule
       MAX_TARGET: 300,
@@ -7102,17 +7106,26 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
   var observer = null;
   var timer = null;
   var overlay = () => document.getElementById(CONFIG.ROOT_ID);
-  function bind(target) {
-    let all;
+  function bind(target, every) {
+    let found;
     try {
-      all = document.querySelectorAll(target);
+      found = document.querySelectorAll(target);
     } catch {
-      return { state: "invalid" };
+      return { state: "invalid", n: 0 };
     }
     const root2 = overlay();
-    const page = [...all].filter((e) => !(root2 && root2.contains(e)));
-    if (page.length === 1) return { state: "bound", el: page[0] };
+    const page = [...found].filter((e) => !(root2 && root2.contains(e)));
+    if (every) {
+      if (!page.length) return { state: "missing", n: 0 };
+      if (page.length > M.MAX_MATCH) return { state: "too-many", n: page.length };
+      return { state: "bound", els: page, n: page.length };
+    }
+    if (page.length === 1) return { state: "bound", els: page, n: 1 };
     return { state: page.length ? "ambiguous" : "missing", n: page.length };
+  }
+  function stamp(el2, token) {
+    const had = el2.getAttribute(M.ATTR) || "";
+    if (!had.split(" ").includes(token)) el2.setAttribute(M.ATTR, had ? `${had} ${token}` : token);
   }
   function unstamp() {
     for (const e of document.querySelectorAll(`[${M.ATTR}]`)) e.removeAttribute(M.ATTR);
@@ -7127,17 +7140,24 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
       where: mod.where,
       preview: mod === trial,
       rules: mod.rules.map((rule, i) => {
-        const b = bind(rule.target);
+        const every = rule.match === "all";
+        const b = bind(rule.target, every);
+        const token = `${mod.id}.${i}`;
         if (b.state === "bound") {
-          const token = `${mod.id}.${i}`;
-          const had = b.el.getAttribute(M.ATTR);
-          b.el.setAttribute(M.ATTR, had ? `${had} ${token}` : token);
+          for (const el2 of b.els) stamp(el2, token);
           const decl = Object.entries(rule.set).map(([p, v]) => `  ${p}: ${v} !important;`);
           css.push(`[${M.ATTR}~="${token}"] {
 ${decl.join("\n")}
 }`);
         }
-        return { target: rule.target, state: b.state, n: b.n, el: b.el || null };
+        return {
+          target: rule.target,
+          every,
+          token,
+          state: b.state,
+          n: b.n,
+          el: b.els ? b.els[0] : null
+        };
       })
     }));
     let sheet = document.getElementById(M.STYLE_ID);
@@ -7152,7 +7172,34 @@ ${decl.join("\n")}
     } else if (sheet) sheet.remove();
     Engine.onChange?.();
   }
-  var stale = () => status2.some((m) => m.rules.some((r) => r.state !== "bound" || !r.el.isConnected));
+  var stale = () => status2.some((m) => m.rules.some((r) => r.state !== "bound" || !r.every && !r.el.isConnected));
+  function topUp() {
+    const root2 = overlay();
+    let moved = false;
+    for (const m of status2) {
+      for (const r of m.rules) {
+        if (!r.every || r.state !== "bound") continue;
+        let found;
+        try {
+          found = document.querySelectorAll(r.target);
+        } catch {
+          found = [];
+        }
+        const page = [...found].filter((e) => !(root2 && root2.contains(e)));
+        if (!page.length || page.length > M.MAX_MATCH) {
+          paint();
+          return;
+        }
+        for (const el2 of page) stamp(el2, r.token);
+        if (page.length !== r.n) {
+          r.n = page.length;
+          r.el = page[0];
+          moved = true;
+        }
+      }
+    }
+    if (moved) Engine.onChange?.();
+  }
   function onMutations(records) {
     const root2 = overlay();
     const sheet = document.getElementById(M.STYLE_ID);
@@ -7162,6 +7209,7 @@ ${decl.join("\n")}
       timer = null;
       Engine.onSettle?.();
       if (stale()) paint();
+      else topUp();
     }, M.REBIND_MS);
   }
   var Engine = {
@@ -7360,7 +7408,9 @@ ${decl.join("\n")}
       errors.push(`${at}: not an object`);
       return null;
     }
-    for (const k of Object.keys(rule)) if (k !== "target" && k !== "set") errors.push(`${at}.${k}: not a field a rule has`);
+    for (const k of Object.keys(rule)) if (!["target", "set", "match"].includes(k)) errors.push(`${at}.${k}: not a field a rule has`);
+    if (rule.match !== void 0 && rule.match !== "one" && rule.match !== "all")
+      errors.push(`${at}.match: "one" (the default) or "all"`);
     const t = typeof rule.target === "string" ? rule.target.trim() : "";
     if (!t || t.length > CONFIG.MODS.MAX_TARGET) errors.push(`${at}.target: an address of 1–${CONFIG.MODS.MAX_TARGET} characters`);
     else if (/debug-overlay/.test(t)) errors.push(`${at}.target: the overlay's own elements are not the page's to change`);
@@ -7378,7 +7428,7 @@ ${decl.join("\n")}
       if (c.ok) set[prop] = c.value;
       else errors.push(`${at}.set.${prop}: ${c.reason}`);
     }
-    return { target: t, set };
+    return rule.match === "all" ? { target: t, match: "all", set } : { target: t, set };
   }
   function validateMod(raw2) {
     const errors = [];
@@ -7489,7 +7539,7 @@ ${decl.join("\n")}
       m.rules.forEach((r, i) => {
         const sets = Object.entries(r.set).map(([p, v]) => `${p}: ${v}`).join("; ");
         const s = st && st.rules[i];
-        const was = !s ? "not on the exporting page" : s.state === "ambiguous" ? `matched ${s.n} elements, not applied` : s.state;
+        const was = !s ? "not on the exporting page" : s.state === "ambiguous" ? `matched ${s.n} elements, not applied` : s.state === "too-many" ? `matched ${s.n} elements, too broad, not applied` : s.state === "bound" && r.match === "all" ? `bound to ${s.n} elements` : s.state;
         out.push(`| \`${cell(r.target)}\` | ${cell(sets)} | ${was} |`);
       });
       out.push("");
@@ -7806,12 +7856,13 @@ ${decl.join("\n")}
       const out = Engine.status().map((m) => {
         const bound = m.rules.filter((r) => r.state === "bound");
         const lost = m.rules.filter((r) => r.state !== "bound");
-        const why = lost.map((r) => r.state === "ambiguous" ? `${r.target} matches ${r.n}` : `${r.target} not found`);
+        const why = lost.map((r) => r.state === "ambiguous" ? `${r.target} matches ${r.n}` : r.state === "too-many" ? `${r.target} matches ${r.n} — too broad to paint` : `${r.target} not found`);
         const n = m.rules.length;
+        const els = bound.reduce((k, r) => k + r.n, 0);
         return {
           tag: m.preview ? "preview" : lost.length ? `${bound.length}/${n}` : "on",
           label: m.label,
-          detail: lost.length ? why.join(" · ") : `${n} rule${n === 1 ? "" : "s"} · ${m.where.path === "*" ? "whole site" : "this page"}`,
+          detail: lost.length ? why.join(" · ") : `${n} rule${n === 1 ? "" : "s"} on ${els} element${els === 1 ? "" : "s"} · ` + (m.where.path === "*" ? "whole site" : "this page"),
           accent: m.preview ? "review" : lost.length ? "warn" : void 0,
           el: bound.length ? bound[0].el : void 0,
           removable: true,

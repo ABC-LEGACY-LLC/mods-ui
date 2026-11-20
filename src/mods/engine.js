@@ -40,14 +40,26 @@ let timer = null;
 
 const overlay = () => document.getElementById(CONFIG.ROOT_ID);
 
-/** The one PAGE element `target` names, or why there is not one. */
-function bind(target) {
-  let all;
-  try { all = document.querySelectorAll(target); } catch { return { state: 'invalid' }; }
+/** The PAGE elements `target` names: exactly one for an ordinary rule,
+ *  every one (up to MAX_MATCH) for `match: "all"`. Or why not. */
+function bind(target, every) {
+  let found;
+  try { found = document.querySelectorAll(target); } catch { return { state: 'invalid', n: 0 }; }
   const root = overlay();
-  const page = [...all].filter((e) => !(root && root.contains(e)));
-  if (page.length === 1) return { state: 'bound', el: page[0] };
+  const page = [...found].filter((e) => !(root && root.contains(e)));
+  if (every) {
+    if (!page.length) return { state: 'missing', n: 0 };
+    if (page.length > M.MAX_MATCH) return { state: 'too-many', n: page.length };
+    return { state: 'bound', els: page, n: page.length };
+  }
+  if (page.length === 1) return { state: 'bound', els: page, n: 1 };
   return { state: page.length ? 'ambiguous' : 'missing', n: page.length };
+}
+
+/** Add `token` to an element's stamp, once. */
+function stamp(el, token) {
+  const had = el.getAttribute(M.ATTR) || '';
+  if (!had.split(' ').includes(token)) el.setAttribute(M.ATTR, had ? `${had} ${token}` : token);
 }
 
 function unstamp() {
@@ -64,15 +76,16 @@ function paint() {
   status = painted().map((mod) => ({
     id: mod.id, label: mod.label, where: mod.where, preview: mod === trial,
     rules: mod.rules.map((rule, i) => {
-      const b = bind(rule.target);
+      const every = rule.match === 'all';
+      const b = bind(rule.target, every);
+      const token = `${mod.id}.${i}`;
       if (b.state === 'bound') {
-        const token = `${mod.id}.${i}`;
-        const had = b.el.getAttribute(M.ATTR);
-        b.el.setAttribute(M.ATTR, had ? `${had} ${token}` : token);
+        for (const el of b.els) stamp(el, token);
         const decl = Object.entries(rule.set).map(([p, v]) => `  ${p}: ${v} !important;`);
         css.push(`[${M.ATTR}~="${token}"] {\n${decl.join('\n')}\n}`);
       }
-      return { target: rule.target, state: b.state, n: b.n, el: b.el || null };
+      return { target: rule.target, every, token, state: b.state, n: b.n,
+               el: b.els ? b.els[0] : null };
     }),
   }));
   let sheet = document.getElementById(M.STYLE_ID);
@@ -89,8 +102,33 @@ function paint() {
 }
 
 /** Anything a re-render could have broken: a rule that never bound, or a
- *  bound element no longer in the document. */
-const stale = () => status.some((m) => m.rules.some((r) => r.state !== 'bound' || !r.el.isConnected));
+ *  single bound element no longer in the document. */
+const stale = () => status.some((m) => m.rules.some((r) =>
+  r.state !== 'bound' || (!r.every && !r.el.isConnected)));
+
+/**
+ * A `match: "all"` rule on a page that keeps adding rows: stamp the new
+ * matches without repainting everything. Unstamping and restamping a
+ * thousand cells every REBIND_MS on a live table is the cost a rule this
+ * broad must not have. A rule whose matches went to zero, or past
+ * MAX_MATCH, has changed state, so that one takes the full paint.
+ */
+function topUp() {
+  const root = overlay();
+  let moved = false;
+  for (const m of status) {
+    for (const r of m.rules) {
+      if (!r.every || r.state !== 'bound') continue;
+      let found;
+      try { found = document.querySelectorAll(r.target); } catch { found = []; }
+      const page = [...found].filter((e) => !(root && root.contains(e)));
+      if (!page.length || page.length > M.MAX_MATCH) { paint(); return; }
+      for (const el of page) stamp(el, r.token);
+      if (page.length !== r.n) { r.n = page.length; r.el = page[0]; moved = true; }
+    }
+  }
+  if (moved) Engine.onChange?.();
+}
 
 function onMutations(records) {
   const root = overlay();
@@ -102,6 +140,7 @@ function onMutations(records) {
     timer = null;
     Engine.onSettle?.();          // the app checks for a route change first
     if (stale()) paint();
+    else topUp();
   }, M.REBIND_MS);
 }
 
