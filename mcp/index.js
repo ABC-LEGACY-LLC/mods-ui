@@ -309,6 +309,17 @@ const TOOLS = [
     description: 'DESTRUCTIVE: forget a kept mod by id — the page goes back to how it was. The person may have ' +
       'kept it themselves; ask before removing one you did not just save.',
     inputSchema: obj({ id: str }, ['id']), annotations: WIPE, run: (a) => call('mod_remove', [a.id]) },
+  { name: 'mods_export',
+    description: 'Every mod kept on this site as a shareable PACKAGE ({kind:"debug-overlay-mods", format:1, ' +
+      'origin, exported, by, source, mods:[…]}), with the README a person reads before importing it and the ' +
+      'file name the panel\'s Export row downloads it under. Read-only.',
+    inputSchema: obj({}), annotations: READS, run: () => call('mods_export') },
+  { name: 'mods_import',
+    description: 'Keep the mods a package holds — one mods_export produced, here or in another browser. A ' +
+      'package made for another site is refused whole; every mod in it is held to the grammar again and ' +
+      'refused by name if it fails. A mod with the same id as a kept one replaces it. Ask the person first.',
+    inputSchema: obj({ package: { type: 'object' } }, ['package']), annotations: ACTS,
+    run: (a) => call('mods_import', [a.package]) },
 ];
 
 /* ---- MCP over stdio: newline-delimited JSON-RPC 2.0 ------------------- */

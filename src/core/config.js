@@ -81,6 +81,9 @@
       LABEL: 40, DESCRIPTION: 160,
       PX: 4000, EM: 250, PCT: 1000,   // the largest length a mod may write, per unit family
       REBIND_MS: 250,       // a re-rendered page is re-bound at most this often
+      // a mods package: the most a file may hold, read or unpacked (a ZIP
+      // can claim a small size and inflate to a large one), and its mods
+      MAX_PACKAGE: 1048576, MAX_PACKAGE_MODS: 100,
     },
     TOOLS_KEY: '__debug_overlay_tools',
     SETTINGS_KEY: '__debug_overlay_settings',

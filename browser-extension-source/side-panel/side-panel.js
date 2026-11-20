@@ -143,6 +143,23 @@ function setView(v) {
 /** Packed rows → DOM, the in-page list's semantics said again: headings keep
  *  their index so (view, i) resolves page-side; tags may be our own SVG,
  *  labels and details stay textContent because page text is never HTML. */
+/** Pick a mods package and send its bytes to the page, base64, in chunks
+ *  small enough for String.fromCharCode's argument list. */
+function pickPackage() {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = '.zip,.json,application/zip,application/json';
+  inp.addEventListener('change', async () => {
+    const f = inp.files && inp.files[0];
+    if (!f) return;
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    post(Protocol.cmd('modsImport', btoa(bin)));
+  });
+  inp.click();
+}
+
 function renderRows(view, rows, empty) {
   if (view !== myView) return;   // a late push for a view no longer open
   const box = $('#rowsBox');
@@ -192,8 +209,11 @@ function renderRows(view, rows, empty) {
         const go = document.createElement('button');
         go.className = 'go';
         go.append(tag, lbl, det);
-        go.addEventListener('click', (e) => { e.stopPropagation(); post(Protocol.cmd('rowActivate', view, i)); });
-        r.addEventListener('click', () => post(Protocol.cmd('rowActivate', view, i)));
+        // an Import row picks its file HERE: the picker opens only from a
+        // click in the document that owns it, and this click is ours
+        const act = () => (row.action === 'import' ? pickPackage() : post(Protocol.cmd('rowActivate', view, i)));
+        go.addEventListener('click', (e) => { e.stopPropagation(); act(); });
+        r.addEventListener('click', act);
         r.append(go);
       } else {
         r.append(tag, lbl, det);

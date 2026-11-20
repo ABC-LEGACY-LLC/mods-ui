@@ -528,6 +528,8 @@ import { ModsApp } from './mods.js';
     revealRow(i, view = WebPanel.view()) {
       const row = Controller.rows(view)[i];
       if (!row) return;
+      // the Mods list's Export / Import rows are actions, not places
+      if (view === 'mods' && row.action) { ModsApp.act(row.action); return; }
       // A finding has no pin, so clicking one pins the element on the way to
       // it. That is the useful move anyway: the badge, the measurements and
       // the copied report all pick it up from there.

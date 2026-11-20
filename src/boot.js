@@ -89,6 +89,7 @@ WebPanel.onModsOpen = () => {
   if (!State.enabled) Controller.setPower(true);
   WebPanel.toggleList(true, 'mods');
 };
+WebPanel.onModsImport = ModsApp.importBase64;
 ModsApp.onChange = () => {
   if (WebPanel.isListOpen() && WebPanel.view() === 'mods') Controller.refreshList();
 };

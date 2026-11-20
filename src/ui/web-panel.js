@@ -179,6 +179,8 @@ import { List } from './list.js';
       onSweep: null, onRowChange: null,
       // the mods chip: boot decides what opening the list needs (power first)
       onModsOpen: null,
+      // a mods package the side panel picked (its bytes, base64)
+      onModsImport: null,
       /* The panel repeats what it is told, to whoever asks — the same
          announce-and-let-boot-decide shape as Render.onPinsPruned. This file
          never learns who listens; today it is the side panel bridge, mirroring

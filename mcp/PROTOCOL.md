@@ -78,6 +78,8 @@ the list.
 | `mod_save` | `[doc?]` | `{saved, here, status?}` — the doc given, or the one on trial |
 | `mod_discard` | `[]` | `{discarded}` |
 | `mod_remove` | `[id]` | `{removed}` |
+| `mods_export` | `[]` | `{file, package, readme}` — every mod kept on this site as a package |
+| `mods_import` | `[package]` | `{imported, replaced, refused}` — refused whole if made for another site |
 
 A mod document is `{format: 1, id, label, description?, where: {path}, rules: [{target, set}]}`.
 `target` is a selector that must name exactly ONE page element; a rule whose target names

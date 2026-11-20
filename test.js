@@ -4633,6 +4633,122 @@ let modsChecked = false;
   })();
 }
 
+console.log('\nA MOD TRAVELS AS A FILE');
+/**
+ * Mods move between people as a package: a ZIP holding mods.json and a
+ * README. The format is the one a shared gallery would read too (kind,
+ * format, origin, provenance), so this is the groundwork for sharing beyond
+ * a file. A package is someone else's text: every mod in it meets the
+ * grammar again, and one made for another site is refused whole.
+ */
+let shareChecked = false;
+{
+  const opts = { url: 'https://example.test/loads', pretendToBeVisual: true,
+                 runScripts: 'outside-only', virtualConsole: new VirtualConsole() };
+  const PAGE = '<main><table id="loads"><tbody><tr><td>1</td></tr></tbody></table>' +
+               '<div class="promo">x</div></main>';
+  const KEY = '__debug_overlay_mods:https://example.test';
+  const open = (carried = {}) => {
+    const w = new JSDOM(`<!doctype html><html><head></head><body>${PAGE}</body></html>`, opts).window;
+    for (const [k, v] of Object.entries(carried)) w.localStorage.setItem(k, v);
+    w.localStorage.setItem('__debug_overlay_seen', JSON.stringify(idsOnDisk));
+    let listener = null;
+    w.chrome = { runtime: { id: 'ext-1', onMessage: { addListener: (f) => { listener = f; } },
+                            getManifest: () => ({ version: '0' }) } };
+    w.eval(source);
+    const ask = (cmd, args) => new Promise((resolve) => {
+      const kept = listener({ type: 'debug-overlay-remote', cmd, args }, { id: 'ext-1' }, resolve);
+      if (!kept) setTimeout(() => resolve(undefined), 0);
+    });
+    const list = () => [...w.document.querySelectorAll('#__debug-overlay-list .debug-overlay-row')];
+    const openList = () => w.document.querySelector('#__debug-overlay-bar [data-mods]')
+      .dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    return { w, ask, list, openList };
+  };
+  const tick = (ms = 60) => new Promise((r) => setTimeout(r, ms));
+  const tidy = { format: 1, id: 'tidy', label: 'Tidy loads', where: { path: '/loads' },
+                 rules: [{ target: '#loads', set: { 'font-size': '13px' } }] };
+
+  (async () => {
+    try {
+      const a = open();
+      await a.ask('mod_save', [tidy]);
+      await a.ask('mod_save', [{ format: 1, id: 'away', label: 'Elsewhere', where: { path: '/other' },
+                                  rules: [{ target: 'main', set: { gap: '8px' } }] }]);
+      const ex = await a.ask('mods_export', []);
+      const pkg = ex && ex.ok ? ex.result.package : {};
+      ok('an export is a package a reader can refuse by name: kind, format, origin, provenance',
+        pkg.kind === 'debug-overlay-mods' && pkg.format === 1 && pkg.origin === 'https://example.test' &&
+        pkg.source === 'export' && /^Debug Overlay v/.test(pkg.by || '') && ex.result.file === 'mods-example.test.zip',
+        JSON.stringify(ex).slice(0, 200));
+      ok('…carrying every mod kept on the site, this page\'s and the others\'',
+        (pkg.mods || []).map((m) => m.id).join(' ') === 'tidy away', (pkg.mods || []).map((m) => m.id).join(' '));
+      ok('…and a README that says what each rule changes and how it landed',
+        /^# Mods for https:\/\/example\.test/.test(ex.result.readme) &&
+        /\| `#loads` \| font-size: 13px \| bound \|/.test(ex.result.readme) &&
+        /\| `main` \| gap: 8px \| not on the exporting page \|/.test(ex.result.readme),
+        ex.result.readme.slice(0, 300));
+
+      /* THE PANEL'S Export row: a ZIP, downloaded under the site's name */
+      let blob = null, saved = '';
+      a.w.URL.createObjectURL = (b) => { blob = b; return 'blob:test'; };
+      a.w.URL.revokeObjectURL = () => {};
+      a.w.HTMLAnchorElement.prototype.click = function () { saved = this.download; };
+      a.openList();
+      const exportRow = a.list().find((r) => /Export this site/.test(r.textContent));
+      exportRow?.dispatchEvent(new a.w.MouseEvent('click', { bubbles: true }));
+      const bytes = blob ? new Uint8Array(await blob.arrayBuffer()) : new Uint8Array();
+      const asText = Buffer.from(bytes).toString('latin1');
+      ok('the Export row downloads a ZIP named for the site',
+        saved === 'mods-example.test.zip' && bytes[0] === 0x50 && bytes[1] === 0x4b,
+        `${saved || '(no download)'} · ${bytes.length} bytes`);
+      ok('…holding mods.json for the engine and README.md for the person',
+        asText.includes('mods.json') && asText.includes('README.md') && asText.includes('"kind": "debug-overlay-mods"'),
+        asText.slice(0, 120));
+      a.w.close();
+
+      /* ANOTHER BROWSER imports that file through its own Import row */
+      const b = open({ [KEY]: JSON.stringify([{ format: 1, id: 'own', label: 'My own', where: { path: '*' },
+                                                rules: [{ target: '.promo', set: { display: 'none' } }] }]) });
+      b.w.HTMLInputElement.prototype.click = function () {
+        if (this.type !== 'file') return;
+        Object.defineProperty(this, 'files', { value: [new b.w.File([bytes], 'mods-example.test.zip')] });
+        this.dispatchEvent(new b.w.Event('change'));
+      };
+      b.openList();
+      b.list().find((r) => /Import a mods package/.test(r.textContent))
+        ?.dispatchEvent(new b.w.MouseEvent('click', { bubbles: true }));
+      await tick();
+      const ids = JSON.parse(b.w.localStorage.getItem(KEY) || '[]').map((d) => d.id).join(' ');
+      ok('the Import row reads the ZIP and keeps its mods beside the ones already there',
+        ids === 'own tidy away', ids || '(nothing kept)');
+      ok('…and the imported mod is painted at once',
+        /\btidy\.0\b/.test(b.w.document.querySelector('#loads').getAttribute('data-debug-overlay-mod') || ''),
+        b.w.document.querySelector('#loads').getAttribute('data-debug-overlay-mod') || '(not stamped)');
+
+      /* A PACKAGE IS SOMEONE ELSE'S TEXT */
+      const foreign = await b.ask('mods_import', [{ ...pkg, origin: 'https://other.test' }]);
+      ok('a package made for another site is refused whole, and says whose it is',
+        foreign && !foreign.ok && /made for https:\/\/other\.test; this page is https:\/\/example\.test/.test(foreign.error),
+        JSON.stringify(foreign));
+      const mixed = await b.ask('mods_import', [{ ...pkg, mods: [
+        { ...tidy, id: 'bad', rules: [{ target: '#loads', set: { 'background-color': 'url(https://evil.test/x)' } }] },
+        { ...tidy, id: 'good' }] }]);
+      ok('each mod meets the grammar again: the bad one is refused by name, the good one kept',
+        mixed && mixed.ok && mixed.result.imported.join(' ') === 'good' &&
+        mixed.result.refused.length === 1 && mixed.result.refused[0].id === 'bad',
+        JSON.stringify(mixed).slice(0, 200));
+      const junk = await b.ask('mods_import', [{ kind: 'something-else', mods: [] }]);
+      ok('…and a file that is not a mods package is told so',
+        junk && !junk.ok && /not a Debug Overlay mods package/.test(junk.error), JSON.stringify(junk));
+      b.w.close();
+    } catch (e) {
+      ok('the share block ran to the end', false, String((e && e.stack) || e));
+    }
+    shareChecked = true;
+  })();
+}
+
 console.log('\nONE SESSION, ONE TOKEN, ONE BROWSER');
 /**
  * The MCP server (mcp/index.js), end to end: a real child process on a real
@@ -4702,7 +4818,7 @@ let mcpChecked = false;
         ['session', 'state', 'arm', 'set', 'pin', 'drag', 'point', 'audit', 'report'].every((x) => names.includes(x)),
         names.join(' '));
       ok('…and the mods layer\'s doors, removal marked destructive',
-        ['mods', 'mod_preview', 'mod_save', 'mod_discard', 'mod_remove'].every((x) => names.includes(x)) &&
+        ['mods', 'mod_preview', 'mod_save', 'mod_discard', 'mod_remove', 'mods_export', 'mods_import'].every((x) => names.includes(x)) &&
         ((list.result.tools.find((t) => t.name === 'mod_remove') || {}).annotations || {}).destructiveHint === true,
         names.filter((x) => /^mod/.test(x)).join(' ') || '(no mod tools)');
       ok('…each with a description an AI can act on and a schema',
@@ -5961,7 +6077,7 @@ console.log('\nINTERACTION PERFORMANCE');
 }
 
 whenPainted(() => perfChecked && sidePanelChecked && storageChecked && updaterRan &&
-                  settleChecked && capChecked && remoteChecked && mcpChecked && modsChecked &&
+                  settleChecked && capChecked && remoteChecked && mcpChecked && modsChecked && shareChecked &&
                  
                   window.document.querySelector('#__debug-overlay-root .debug-overlay-flag') &&
                   w3.document.querySelector('#__debug-overlay-root .debug-overlay-badge'), () => {

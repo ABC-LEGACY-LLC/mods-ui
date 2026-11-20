@@ -1010,12 +1010,21 @@ that was checked by breaking it.
 - **A re-render is not a reload.** One MutationObserver, live while the
   origin has any mod, re-binds at most every `CONFIG.MODS.REBIND_MS`. It is a
   throttle, because a live dashboard would starve a debounce for ever.
+- **Mods travel as a package** (`mods/pack.js`, `mods/zip.js`, and
+  `app/mods-share.js` for the file I/O): a ZIP holding `mods.json` (`{kind,
+  format, origin, exported, by, source, mods}`) and a README. This is the
+  format a shared gallery would read too, so a gallery extends `source` with
+  its provenance rather than inventing a second format. A package is someone
+  else's text: every mod in it meets the grammar again, and one made for
+  another site is refused whole. Export needs no permission (a blob link).
+  Import needs a click in the document that owns the file picker, so the side
+  panel picks its own file and sends the bytes (`modsImport`).
 
 Authoring is the AI's in this slice (preview, then save once the person
 agrees). The person's controls exist from day one: the chip, the list, a ✕
 on every row, all working with no AI connected. Still to come: authoring on
-the panel, ZIP export, and applying before first paint (`document_start`,
-deferred until the flash can be measured).
+the panel, a shared gallery (the package format is ready for it), and applying
+before first paint (`document_start`, deferred until the flash can be measured).
 
 ## Escalate to the human instead of guessing
 - A change that would require relaxing an audit rule.

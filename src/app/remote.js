@@ -254,6 +254,11 @@ const commands = {
   mod_save([doc]) { return ModsApp.save(doc); },
   mod_discard() { return ModsApp.discard(); },
   mod_remove([id]) { return ModsApp.remove(id); },
+  /** Every mod kept on this site as a package (what the Export row
+   *  downloads), with its README and file name. Reads only. */
+  mods_export() { return ModsApp.exported(); },
+  /** Keep the mods a package holds, each held to the grammar again. */
+  mods_import([pkg]) { return ModsApp.importPackage(pkg); },
 };
 
 /**

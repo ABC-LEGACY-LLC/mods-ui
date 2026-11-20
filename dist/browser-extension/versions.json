@@ -1,10 +1,10 @@
 {
-  "latest": "3.8.204",
+  "latest": "3.8.205",
   "built": "2026-11-20",
   "zip": "debug-overlay-extension.zip",
-  "sha256": "7bf33551bf58458348c13926b30e5a759a41e6e21e85d03f63b34d01e74eb104",
+  "sha256": "c570242a027ed7fe791b6f8112e0a4337dffe1f22e7ad5e1c9afe9badf95f588",
   "storeZip": "debug-overlay-store.zip",
-  "storeSha256": "cff54571a7f8b0377c7b87eb97b22201bcc8b72ec1c30369f439ed3689db3da6",
+  "storeSha256": "8b03092afd331db3a490159c71151b0b91083dec0402182ac28f36041fea9f89",
   "installer": "install.html",
   "changelog": "https://github.com/ABC-LEGACY-LLC/debug-overlay/blob/main/abc-labs/CHANGELOG.md"
 }

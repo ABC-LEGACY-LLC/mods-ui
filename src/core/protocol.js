@@ -76,6 +76,8 @@ const CMD = {
         rowActivate: null,        // (view, i)
         rowRemove: null,          // (view, i)
         rowChange: null,          // (view, i, raw)
+        modsImport: null,         // (base64) — a package the side panel's own picker read:
+                                  // a file picker opens only from a click in ITS document
         hello: null,              // a side panel connected — push everything
 };
 
@@ -86,7 +88,7 @@ export function packRow(row) {
         const out = {};
         for (const k of ['title', 'heading', 'detail', 'tag', 'label',
                          'accent', 'inert', 'removable', 'rmTitle',
-                         'activatable', 'control']) {
+                         'activatable', 'control', 'action']) {
           if (row[k] !== undefined) out[k] = row[k];
         }
         if (row.pins) out.pinCount = row.pins.length;

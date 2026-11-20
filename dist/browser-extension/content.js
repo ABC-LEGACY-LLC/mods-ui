@@ -1,4 +1,4 @@
-/* Debug Overlay v3.8.204 — the extension gate */
+/* Debug Overlay v3.8.205 — the extension gate */
 
 /*
 HOW TO USE
@@ -502,7 +502,7 @@ HOW TO USE
     // manifest that ships it, and an overlay that cannot say which version it
     // is makes a stale install look exactly like a current one — which is the
     // failure this project has already had once, from the other end.
-    VERSION: "3.8.204",
+    VERSION: "3.8.205",
     // Substituted like VERSION, from release.json: the MANIFEST the extension
     // publishes, which is the one file that moves with every release. It was
     // the userscript's meta header until that gate was withdrawn — and that
@@ -581,8 +581,12 @@ HOW TO USE
       EM: 250,
       PCT: 1e3,
       // the largest length a mod may write, per unit family
-      REBIND_MS: 250
+      REBIND_MS: 250,
       // a re-rendered page is re-bound at most this often
+      // a mods package: the most a file may hold, read or unpacked (a ZIP
+      // can claim a small size and inflate to a large one), and its mods
+      MAX_PACKAGE: 1048576,
+      MAX_PACKAGE_MODS: 100
     },
     TOOLS_KEY: "__debug_overlay_tools",
     SETTINGS_KEY: "__debug_overlay_settings",
@@ -5087,6 +5091,8 @@ ${Tools.rolesOf(t).join(" · ")}${Tools.feedsAudit(t) ? " · also runs in the pa
         onRowChange: null,
         // the mods chip: boot decides what opening the list needs (power first)
         onModsOpen: null,
+        // a mods package the side panel picked (its bytes, base64)
+        onModsImport: null,
         /* The panel repeats what it is told, to whoever asks — the same
            announce-and-let-boot-decide shape as Render.onPinsPruned. This file
            never learns who listens; today it is the side panel bridge, mirroring
@@ -6503,6 +6509,9 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
     // (view, i)
     rowChange: null,
     // (view, i, raw)
+    modsImport: null,
+    // (base64) — a package the side panel's own picker read:
+    // a file picker opens only from a click in ITS document
     hello: null
     // a side panel connected — push everything
   };
@@ -6519,7 +6528,8 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
       "removable",
       "rmTitle",
       "activatable",
-      "control"
+      "control",
+      "action"
     ]) {
       if (row[k] !== void 0) out[k] = row[k];
     }
@@ -6543,12 +6553,12 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
   }
   function envelope(kind, table, name, args) {
     if (!(name in table)) throw new Error(`unknown ${kind}: ${name}`);
-    const pack3 = table[name];
+    const pack4 = table[name];
     return {
       [FIELD2]: PROTOCOL_VERSION,
       kind,
       name,
-      args: pack3 ? pack3(...args) : args
+      args: pack4 ? pack4(...args) : args
     };
   }
   var Protocol = {
@@ -6790,6 +6800,9 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
         break;
       case "rowChange":
         WebPanel.onRowChange?.(args[1], args[2], args[0]);
+        break;
+      case "modsImport":
+        WebPanel.onModsImport?.(args[0]);
         break;
       /* a found update announces itself through WebPanel.setUpdate as ever; the
          explicit 'checked' answer exists because "you are current" has no
@@ -7438,6 +7451,293 @@ ${decl.join("\n")}
     }
   };
 
+  // src/mods/pack.js
+  var PACKAGE_KIND = "debug-overlay-mods";
+  var isRecord2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+  var pack = (mods, { origin, version, exported }) => ({
+    kind: PACKAGE_KIND,
+    format: 1,
+    origin,
+    exported,
+    by: `Debug Overlay v${version}`,
+    source: "export",
+    mods
+  });
+  var fileName = (origin) => `mods-${String(origin).replace(/^[a-z]+:\/\//i, "").replace(/[^a-z0-9.-]+/gi, "-")}.zip`;
+  var cell = (s) => String(s).replace(/\|/g, "\\|");
+  function readme(pkg, status3) {
+    const seen = new Map(status3.map((m) => [m.id, m]));
+    const n = pkg.mods.length;
+    const out = [
+      `# Mods for ${pkg.origin}`,
+      "",
+      `Exported ${pkg.exported.slice(0, 10)} from ${pkg.by}. ${n} mod${n === 1 ? "" : "s"}.`,
+      "",
+      `To use them: open ${pkg.origin} with Debug Overlay installed, open the Mods list (the side panel, or the MOD chip on the bar) and choose "Import a mods package". Every value is checked again on import; one the grammar does not admit is refused.`,
+      ""
+    ];
+    for (const m of pkg.mods) {
+      const st = seen.get(m.id);
+      out.push(`## ${m.label} (\`${m.id}\`)`, "");
+      if (m.description) out.push(m.description, "");
+      out.push(
+        `Where: ${m.where.path === "*" ? "every page of the site" : m.where.path}`,
+        "",
+        "| Target | Sets | On export |",
+        "| --- | --- | --- |"
+      );
+      m.rules.forEach((r, i) => {
+        const sets = Object.entries(r.set).map(([p, v]) => `${p}: ${v}`).join("; ");
+        const s = st && st.rules[i];
+        const was = !s ? "not on the exporting page" : s.state === "ambiguous" ? `matched ${s.n} elements, not applied` : s.state;
+        out.push(`| \`${cell(r.target)}\` | ${cell(sets)} | ${was} |`);
+      });
+      out.push("");
+    }
+    return out.join("\n");
+  }
+  function unpack(raw2, origin) {
+    if (!isRecord2(raw2) || raw2.kind !== PACKAGE_KIND) return { mods: [], refused: [], errors: ["not a Debug Overlay mods package"] };
+    if (raw2.format !== 1) return { mods: [], refused: [], errors: [`package format ${raw2.format} — this build reads format 1`] };
+    if (raw2.origin !== origin) return { mods: [], refused: [], errors: [`made for ${raw2.origin}; this page is ${origin}`] };
+    if (!Array.isArray(raw2.mods) || !raw2.mods.length || raw2.mods.length > CONFIG.MODS.MAX_PACKAGE_MODS) {
+      return { mods: [], refused: [], errors: [`a package holds 1–${CONFIG.MODS.MAX_PACKAGE_MODS} mods`] };
+    }
+    const mods = [], refused2 = [];
+    for (const doc of raw2.mods) {
+      const v = validateMod(doc);
+      if (v.ok) mods.push(v.mod);
+      else refused2.push({ id: isRecord2(doc) && typeof doc.id === "string" ? doc.id : "(no id)", why: v.errors[0] });
+    }
+    return { mods, refused: refused2, errors: [] };
+  }
+
+  // src/mods/zip.js
+  var SIG_LOCAL = 67324752;
+  var SIG_CENTRAL = 33639248;
+  var SIG_END = 101010256;
+  var VERSION = 20;
+  var UTF8 = 2048;
+  var STORED = 0;
+  var DEFLATED = 8;
+  var EPOCH = 33;
+  var END_SIZE = 22;
+  var LOCAL_SIZE = 30;
+  var CENTRAL_SIZE = 46;
+  var COMMENT_MOST = 65535;
+  var CRC = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  var crc32 = (bytes) => {
+    let c = 4294967295;
+    for (let i = 0; i < bytes.length; i++) c = CRC[(c ^ bytes[i]) & 255] ^ c >>> 8;
+    return (c ^ 4294967295) >>> 0;
+  };
+  function concat(parts) {
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const p of parts) {
+      out.set(p, at);
+      at += p.length;
+    }
+    return out;
+  }
+  function zip(files) {
+    const enc = new TextEncoder();
+    const parts = [], central = [];
+    let offset = 0;
+    for (const [name, data] of files) {
+      const n = enc.encode(name);
+      const crc = crc32(data);
+      const local = new DataView(new ArrayBuffer(LOCAL_SIZE));
+      local.setUint32(0, SIG_LOCAL, true);
+      local.setUint16(4, VERSION, true);
+      local.setUint16(6, UTF8, true);
+      local.setUint16(8, STORED, true);
+      local.setUint16(12, EPOCH, true);
+      local.setUint32(14, crc, true);
+      local.setUint32(18, data.length, true);
+      local.setUint32(22, data.length, true);
+      local.setUint16(26, n.length, true);
+      parts.push(new Uint8Array(local.buffer), n, data);
+      const c = new DataView(new ArrayBuffer(CENTRAL_SIZE));
+      c.setUint32(0, SIG_CENTRAL, true);
+      c.setUint16(4, VERSION, true);
+      c.setUint16(6, VERSION, true);
+      c.setUint16(8, UTF8, true);
+      c.setUint16(10, STORED, true);
+      c.setUint16(14, EPOCH, true);
+      c.setUint32(16, crc, true);
+      c.setUint32(20, data.length, true);
+      c.setUint32(24, data.length, true);
+      c.setUint16(28, n.length, true);
+      c.setUint32(42, offset, true);
+      central.push(new Uint8Array(c.buffer), n);
+      offset += LOCAL_SIZE + n.length + data.length;
+    }
+    const size = central.reduce((s, p) => s + p.length, 0);
+    const end = new DataView(new ArrayBuffer(END_SIZE));
+    end.setUint32(0, SIG_END, true);
+    end.setUint16(8, files.length, true);
+    end.setUint16(10, files.length, true);
+    end.setUint32(12, size, true);
+    end.setUint32(16, offset, true);
+    return concat([...parts, ...central, new Uint8Array(end.buffer)]);
+  }
+  async function inflate(raw2) {
+    const stream = new Blob([raw2]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    const reader = stream.getReader();
+    const chunks = [];
+    let total = 0;
+    for (; ; ) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > CONFIG.MODS.MAX_PACKAGE) {
+        reader.cancel();
+        throw new Error("unpacks past the size a package may have");
+      }
+      chunks.push(value);
+    }
+    return concat(chunks);
+  }
+  async function unzip(bytes) {
+    const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let end = -1;
+    for (let i = bytes.length - END_SIZE; i >= 0 && i >= bytes.length - END_SIZE - COMMENT_MOST; i--) {
+      if (v.getUint32(i, true) === SIG_END) {
+        end = i;
+        break;
+      }
+    }
+    if (end < 0) throw new Error("not a ZIP file");
+    const count = v.getUint16(end + 10, true);
+    let p = v.getUint32(end + 16, true);
+    const dec = new TextDecoder();
+    const out = /* @__PURE__ */ new Map();
+    for (let k = 0; k < count; k++) {
+      if (p + CENTRAL_SIZE > bytes.length || v.getUint32(p, true) !== SIG_CENTRAL) throw new Error("a damaged ZIP file");
+      const method = v.getUint16(p + 10, true);
+      const packed = v.getUint32(p + 20, true), full = v.getUint32(p + 24, true);
+      const nlen = v.getUint16(p + 28, true), xlen = v.getUint16(p + 30, true), clen = v.getUint16(p + 32, true);
+      const at = v.getUint32(p + 42, true);
+      const name = dec.decode(bytes.subarray(p + CENTRAL_SIZE, p + CENTRAL_SIZE + nlen));
+      if (full > CONFIG.MODS.MAX_PACKAGE || packed > CONFIG.MODS.MAX_PACKAGE) throw new Error(`${name}: larger than a package may be`);
+      if (at + LOCAL_SIZE > bytes.length || v.getUint32(at, true) !== SIG_LOCAL) throw new Error("a damaged ZIP file");
+      const start2 = at + LOCAL_SIZE + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
+      const raw2 = bytes.subarray(start2, start2 + packed);
+      if (method === STORED) out.set(name, raw2);
+      else if (method === DEFLATED && typeof DecompressionStream === "function") out.set(name, await inflate(raw2));
+      else throw new Error(`${name}: compressed in a way this browser cannot open`);
+      p += CENTRAL_SIZE + nlen + xlen + clen;
+    }
+    return out;
+  }
+
+  // src/app/mods-share.js
+  var ZIP_MAGIC = [80, 75];
+  var ACCEPT = ".zip,.json,application/zip,application/json";
+  var host = () => document.getElementById(CONFIG.ROOT_ID) || document.body || document.documentElement;
+  var ModsShare = {
+    /** The package for every mod kept on this site, its README and its file
+     *  name. `status` is the engine's view of this page, for the README. */
+    build(status3) {
+      const { mods } = ModStore.all();
+      const pkg = pack(mods, {
+        origin: location.origin,
+        version: CONFIG.VERSION,
+        exported: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      return { file: fileName(location.origin), package: pkg, readme: readme(pkg, status3) };
+    },
+    /** Hand the package to the browser as a ZIP download. */
+    download(status3) {
+      const b = ModsShare.build(status3);
+      const enc = new TextEncoder();
+      const data = zip([
+        ["mods.json", enc.encode(JSON.stringify(b.package, null, 2) + "\n")],
+        ["README.md", enc.encode(b.readme)]
+      ]);
+      const url = URL.createObjectURL(new Blob([data], { type: "application/zip" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = b.file;
+      a.hidden = true;
+      host().append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url));
+      return { file: b.file, n: b.package.mods.length };
+    },
+    /** A file's bytes → the parsed package: mods.json from a ZIP, or a bare
+     *  JSON file. Throws with a reason a person can read. */
+    async read(bytes) {
+      if (bytes.length > CONFIG.MODS.MAX_PACKAGE) throw new Error("larger than a package may be");
+      let json = bytes;
+      if (bytes[0] === ZIP_MAGIC[0] && bytes[1] === ZIP_MAGIC[1]) {
+        json = (await unzip(bytes)).get("mods.json");
+        if (!json) throw new Error("no mods.json inside — not a mods package");
+      }
+      try {
+        return JSON.parse(new TextDecoder().decode(json));
+      } catch {
+        throw new Error("mods.json is not valid JSON");
+      }
+    },
+    /** Keep every mod in a package that passes the grammar, in place of one
+     *  with the same id. Throws if the package as a whole cannot be used. */
+    keep(raw2) {
+      const { mods, refused: refused2, errors } = unpack(raw2, location.origin);
+      if (errors.length) throw new Error(errors[0]);
+      const had = new Set(ModStore.all().mods.map((m) => m.id));
+      for (const m of mods) ModStore.put(m);
+      return { imported: mods.map((m) => m.id), replaced: mods.filter((m) => had.has(m.id)).map((m) => m.id), refused: refused2 };
+    },
+    /** Ask the person for a file, from the click that started the import.
+     *  Resolves what was kept, or null if they chose nothing. */
+    pick() {
+      return new Promise((resolve, reject) => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = ACCEPT;
+        input.hidden = true;
+        const done = () => input.remove();
+        input.addEventListener("cancel", () => {
+          done();
+          resolve(null);
+        });
+        input.addEventListener("change", async () => {
+          const f = input.files && input.files[0];
+          done();
+          if (!f) {
+            resolve(null);
+            return;
+          }
+          try {
+            resolve(ModsShare.keep(await ModsShare.read(new Uint8Array(await f.arrayBuffer()))));
+          } catch (e) {
+            reject(e);
+          }
+        });
+        host().append(input);
+        input.click();
+      });
+    },
+    /** The side panel picked the file with its own click and sent its bytes. */
+    async fromBase64(b64) {
+      const bin = atob(String(b64 || ""));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return ModsShare.keep(await ModsShare.read(bytes));
+    }
+  };
+
   // src/app/mods.js
   var refused = [];
   var elsewhere = 0;
@@ -7460,6 +7760,17 @@ ${decl.join("\n")}
     });
     ModsApp.onChange?.();
   }
+  function imported(r) {
+    load();
+    if (r) {
+      const n = r.imported.length;
+      WebPanel.flash?.(`${n} mod${n === 1 ? "" : "s"} imported` + (r.refused.length ? ` · ${r.refused.length} refused by the grammar` : ""));
+    }
+    return r;
+  }
+  var refusedImport = (e) => {
+    WebPanel.flash?.(`Import refused — ${e.message}`);
+  };
   function prepared(raw2) {
     const doc = raw2 && typeof raw2 === "object" && !Array.isArray(raw2) ? { ...raw2 } : raw2;
     if (doc && typeof doc === "object" && doc.where === void 0) doc.where = { path: location.pathname };
@@ -7467,7 +7778,7 @@ ${decl.join("\n")}
     if (!v.ok) throw new Error(`mod refused — ${v.errors.join(" · ")}`);
     return v.mod;
   }
-  var pack = (m) => ({
+  var pack2 = (m) => ({
     id: m.id,
     label: m.label,
     where: m.where,
@@ -7476,7 +7787,7 @@ ${decl.join("\n")}
   });
   var statusOf = (id) => {
     const m = Engine.status().find((x) => x.id === id);
-    return m ? pack(m) : null;
+    return m ? pack2(m) : null;
   };
   var ModsApp = {
     /** Wired by boot: the list should follow a change. */
@@ -7521,6 +7832,23 @@ ${decl.join("\n")}
           mod: r.id
         });
       }
+      const kept = Engine.status().filter((m) => !m.preview).length + elsewhere;
+      if (kept) {
+        out.push({
+          tag: "⤓",
+          label: "Export this site's mods",
+          action: "export",
+          activatable: true,
+          detail: `${kept} mod${kept === 1 ? "" : "s"} as a ZIP: mods.json and a README`
+        });
+      }
+      out.push({
+        tag: "⤒",
+        label: "Import a mods package",
+        action: "import",
+        activatable: true,
+        detail: "a ZIP or mods.json exported for this site"
+      });
       return out;
     },
     title() {
@@ -7531,6 +7859,17 @@ ${decl.join("\n")}
       };
     },
     empty: () => elsewhere ? `No mod changes this page — ${elsewhere} change${elsewhere === 1 ? "s" : ""} other pages of this site.` : "No mod changes this page. An AI session can draft one; it is kept in this browser only.",
+    /** An Export or Import row was activated on the bar's list. (The side
+     *  panel picks an import's file itself and arrives at importBase64.) */
+    act(action) {
+      if (action === "export") {
+        const z = ModsShare.download(Engine.status());
+        WebPanel.flash?.(`${z.n} mod${z.n === 1 ? "" : "s"} exported — ${z.file}`);
+      } else if (action === "import") {
+        ModsShare.pick().then(imported, refusedImport);
+      }
+    },
+    importBase64: (b64) => ModsShare.fromBase64(b64).then(imported, refusedImport),
     /** The row's ✕: a preview is discarded, a kept mod is forgotten. */
     removeRow(row) {
       if (row.preview) ModsApp.discard();
@@ -7539,7 +7878,7 @@ ${decl.join("\n")}
     /* ---- the AI door's commands land here ---- */
     list: () => ({
       page: location.origin + location.pathname,
-      mods: Engine.status().map(pack),
+      mods: Engine.status().map(pack2),
       elsewhere,
       refused,
       vocabulary: describe()
@@ -7560,6 +7899,20 @@ ${decl.join("\n")}
       load();
       const here = appliesOn(mod, location.pathname);
       return { saved: mod.id, here, ...here ? { status: statusOf(mod.id) } : {} };
+    },
+    /** Every mod kept on this site as a package, with its README. */
+    exported: () => ModsShare.build(Engine.status()),
+    /** Keep the mods a package holds. Throws if the package cannot be used. */
+    importPackage(raw2) {
+      let pkg = raw2;
+      if (typeof raw2 === "string") {
+        try {
+          pkg = JSON.parse(raw2);
+        } catch {
+          throw new Error("not valid JSON");
+        }
+      }
+      return imported(ModsShare.keep(pkg));
     },
     discard() {
       const had = !!Engine.trial();
@@ -8011,6 +8364,10 @@ ${decl.join("\n")}
     revealRow(i, view = WebPanel.view()) {
       const row = Controller.rows(view)[i];
       if (!row) return;
+      if (view === "mods" && row.action) {
+        ModsApp.act(row.action);
+        return;
+      }
       let pins = row.pins;
       if (!pins || !pins.length) {
         if (!row.el || !document.contains(row.el)) return;
@@ -8077,7 +8434,7 @@ ${decl.join("\n")}
   };
 
   // src/app/remote.js
-  function pack2(p) {
+  function pack3(p) {
     return {
       id: p.id,
       kind: p.kind,
@@ -8226,7 +8583,7 @@ ${decl.join("\n")}
       const el2 = select(selector);
       Controller.pinMany([el2]);
       const p = State.pins.find((x) => x.el === el2);
-      return p ? pack2(p) : null;
+      return p ? pack3(p) : null;
     },
     unpin([which]) {
       const p = typeof which === "number" ? State.pins.find((x) => x.id === which) : State.pins.find((x) => x.el === select(which));
@@ -8235,7 +8592,7 @@ ${decl.join("\n")}
       return { removed: p.id, pins: State.pins.length };
     },
     pins() {
-      return State.pins.filter((p) => document.contains(p.el)).map(pack2);
+      return State.pins.filter((p) => document.contains(p.el)).map(pack3);
     },
     /** A click, as a hand makes one — so whatever is armed answers, and a
      *  modifier means what it means at the keyboard. */
@@ -8314,6 +8671,15 @@ ${decl.join("\n")}
     },
     mod_remove([id]) {
       return ModsApp.remove(id);
+    },
+    /** Every mod kept on this site as a package (what the Export row
+     *  downloads), with its README and file name. Reads only. */
+    mods_export() {
+      return ModsApp.exported();
+    },
+    /** Keep the mods a package holds, each held to the grammar again. */
+    mods_import([pkg]) {
+      return ModsApp.importPackage(pkg);
     }
   };
   var Driver = {
@@ -8463,6 +8829,7 @@ ${decl.join("\n")}
       if (!State.enabled) Controller.setPower(true);
       WebPanel.toggleList(true, "mods");
     };
+    WebPanel.onModsImport = ModsApp.importBase64;
     ModsApp.onChange = () => {
       if (WebPanel.isListOpen() && WebPanel.view() === "mods") Controller.refreshList();
     };

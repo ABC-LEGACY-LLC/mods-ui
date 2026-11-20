@@ -136,6 +136,7 @@ function command({ name, args }) {
     case 'rowActivate': WebPanel.onRowActivate?.(args[1], args[0]); break;
     case 'rowRemove': WebPanel.onRowRemove?.(args[1], args[0]); break;
     case 'rowChange': WebPanel.onRowChange?.(args[1], args[2], args[0]); break;
+    case 'modsImport': WebPanel.onModsImport?.(args[0]); break;
     /* a found update announces itself through WebPanel.setUpdate as ever; the
        explicit 'checked' answer exists because "you are current" has no
        announcement, and a button that does nothing visible is worse than

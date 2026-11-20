@@ -23,6 +23,7 @@ import { Engine } from '../mods/engine.js';
 import { ModStore } from '../mods/store.js';
 import { validateMod, appliesOn } from '../mods/doc.js';
 import { describe } from '../mods/grammar.js';
+import { ModsShare } from './mods-share.js';
 
 let refused = [];
 let elsewhere = 0;
@@ -47,6 +48,19 @@ function announce() {
   });
   ModsApp.onChange?.();
 }
+
+/** What an import did, said once, then shown: the store changed, so the
+ *  page is painted from it again. */
+function imported(r) {
+  load();
+  if (r) {
+    const n = r.imported.length;
+    WebPanel.flash?.(`${n} mod${n === 1 ? '' : 's'} imported` +
+                     (r.refused.length ? ` · ${r.refused.length} refused by the grammar` : ''));
+  }
+  return r;
+}
+const refusedImport = (e) => { WebPanel.flash?.(`Import refused — ${e.message}`); };
 
 /** A document as the author sent it, with `where` defaulted to THIS page:
  *  the narrowest scope is the safe one to assume. */
@@ -106,6 +120,16 @@ export const ModsApp = {
       out.push({ tag: 'refused', label: r.id, detail: r.why, accent: 'error', inert: true,
                  removable: true, rmTitle: 'Delete this mod — this build cannot read it', mod: r.id });
     }
+    /* Files, the way mods travel between people. Export only when there is
+       something to export; import always, because it is how a first mod can
+       arrive with no AI at all. */
+    const kept = Engine.status().filter((m) => !m.preview).length + elsewhere;
+    if (kept) {
+      out.push({ tag: '\u2913', label: 'Export this site\'s mods', action: 'export', activatable: true,
+                 detail: `${kept} mod${kept === 1 ? '' : 's'} as a ZIP: mods.json and a README` });
+    }
+    out.push({ tag: '\u2912', label: 'Import a mods package', action: 'import', activatable: true,
+               detail: 'a ZIP or mods.json exported for this site' });
     return out;
   },
   title() {
@@ -117,6 +141,17 @@ export const ModsApp = {
   empty: () => (elsewhere
     ? `No mod changes this page — ${elsewhere} change${elsewhere === 1 ? 's' : ''} other pages of this site.`
     : 'No mod changes this page. An AI session can draft one; it is kept in this browser only.'),
+  /** An Export or Import row was activated on the bar's list. (The side
+   *  panel picks an import's file itself and arrives at importBase64.) */
+  act(action) {
+    if (action === 'export') {
+      const z = ModsShare.download(Engine.status());
+      WebPanel.flash?.(`${z.n} mod${z.n === 1 ? '' : 's'} exported — ${z.file}`);
+    } else if (action === 'import') {
+      ModsShare.pick().then(imported, refusedImport);
+    }
+  },
+  importBase64: (b64) => ModsShare.fromBase64(b64).then(imported, refusedImport),
   /** The row's ✕: a preview is discarded, a kept mod is forgotten. */
   removeRow(row) {
     if (row.preview) ModsApp.discard();
@@ -145,6 +180,16 @@ export const ModsApp = {
     load();
     const here = appliesOn(mod, location.pathname);
     return { saved: mod.id, here, ...(here ? { status: statusOf(mod.id) } : {}) };
+  },
+  /** Every mod kept on this site as a package, with its README. */
+  exported: () => ModsShare.build(Engine.status()),
+  /** Keep the mods a package holds. Throws if the package cannot be used. */
+  importPackage(raw) {
+    let pkg = raw;
+    if (typeof raw === 'string') {
+      try { pkg = JSON.parse(raw); } catch { throw new Error('not valid JSON'); }
+    }
+    return imported(ModsShare.keep(pkg));
   },
   discard() {
     const had = !!Engine.trial();
