@@ -89,6 +89,10 @@
       // can claim a small size and inflate to a large one), and its mods
       MAX_PACKAGE: 1048576, MAX_PACKAGE_MODS: 100,
     },
+    /* What `page` (the AI door's read of a page, app/page-model.js) may
+       spend: elements scanned, entries returned, and how often a component
+       must repeat before it is reported as one ("button.btn ×24"). */
+    PAGE_MODEL: { SCAN: 5000, MAX: 120, REPEAT: 3 },
     TOOLS_KEY: '__debug_overlay_tools',
     SETTINGS_KEY: '__debug_overlay_settings',
     // Which tool ids this install has already met. Without it a saved armed

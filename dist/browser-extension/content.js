@@ -1,4 +1,4 @@
-/* Debug Overlay v3.8.206 — the extension gate */
+/* Debug Overlay v3.8.207 — the extension gate */
 
 /*
 HOW TO USE
@@ -502,7 +502,7 @@ HOW TO USE
     // manifest that ships it, and an overlay that cannot say which version it
     // is makes a stale install look exactly like a current one — which is the
     // failure this project has already had once, from the other end.
-    VERSION: "3.8.206",
+    VERSION: "3.8.207",
     // Substituted like VERSION, from release.json: the MANIFEST the extension
     // publishes, which is the one file that moves with every release. It was
     // the userscript's meta header until that gate was withdrawn — and that
@@ -592,6 +592,10 @@ HOW TO USE
       MAX_PACKAGE: 1048576,
       MAX_PACKAGE_MODS: 100
     },
+    /* What `page` (the AI door's read of a page, app/page-model.js) may
+       spend: elements scanned, entries returned, and how often a component
+       must repeat before it is reported as one ("button.btn ×24"). */
+    PAGE_MODEL: { SCAN: 5e3, MAX: 120, REPEAT: 3 },
     TOOLS_KEY: "__debug_overlay_tools",
     SETTINGS_KEY: "__debug_overlay_settings",
     // Which tool ids this install has already met. Without it a saved armed
@@ -1518,13 +1522,13 @@ HOW TO USE
       if (endArrow) {
         const a = document.createElement("div");
         a.className = "debug-overlay-arrow debug-overlay-" + dir;
-        const P = {
+        const P2 = {
           up: [Math.round(x2) - 5, Math.round(y2)],
           down: [Math.round(x2) - 5, Math.round(y2) - 7],
           left: [Math.round(x2), Math.round(y2) - 5],
           right: [Math.round(x2) - 7, Math.round(y2) - 5]
         }[dir];
-        Place2.put(a, P[0], P[1]);
+        Place2.put(a, P2[0], P2[1]);
         layer2.append(a);
       } else {
         const c = document.createElement("div");
@@ -4756,10 +4760,10 @@ HOW TO USE
         if (!anchor) return;
         const r = anchor.el.getBoundingClientRect();
         const w = el2.offsetWidth, h = el2.offsetHeight;
-        const G = CONFIG.LIST_GAP, P = CONFIG.LIST_PAD;
+        const G = CONFIG.LIST_GAP, P2 = CONFIG.LIST_PAD;
         const at = (x, y) => ({
-          x: Math.max(P, Math.min(x, innerWidth - w - P)),
-          y: Math.max(P, Math.min(y, innerHeight - h - P))
+          x: Math.max(P2, Math.min(x, innerWidth - w - P2)),
+          y: Math.max(P2, Math.min(y, innerHeight - h - P2))
         });
         const beside = {
           right: () => at(r.left - w - G, r.top),
@@ -8484,6 +8488,86 @@ ${decl.join("\n")}
     }
   };
 
+  // src/app/page-model.js
+  var P = CONFIG.PAGE_MODEL;
+  var PARTS = "header, nav, main, aside, footer, form, table, h1, h2, h3, [role], dialog";
+  var FIELDS2 = /* @__PURE__ */ new Set(["INPUT", "TEXTAREA", "SELECT"]);
+  var TEXT_MOST = 34;
+  function ownText(el2) {
+    if (FIELDS2.has(el2.tagName) || el2.closest('[contenteditable=""], [contenteditable="true"]')) return "";
+    let t = "";
+    for (const n of el2.childNodes) if (n.nodeType === 3) t += n.data;
+    t = t.trim().replace(/\s+/g, " ");
+    return t.length <= TEXT_MOST ? t : t.slice(0, TEXT_MOST - 1) + "…";
+  }
+  var visible = (el2) => {
+    const r = el2.getBoundingClientRect();
+    if (!r.width && !r.height) return null;
+    const cs = getComputedStyle(el2);
+    return cs.display === "none" || cs.visibility === "hidden" ? null : { r, cs };
+  };
+  var styleOf = (cs) => ({
+    color: cs.color,
+    background: cs.backgroundColor,
+    font: `${cs.fontWeight} ${cs.fontSize} ${String(cs.fontFamily).split(",")[0].trim()}`,
+    radius: cs.borderTopLeftRadius
+  });
+  function partOf(el2, v) {
+    const text = ownText(el2);
+    const label = el2.getAttribute("aria-label");
+    return {
+      address: U.selectorOf(el2),
+      tag: el2.localName,
+      ...el2.getAttribute("role") ? { role: el2.getAttribute("role") } : {},
+      ...label ? { label: label.slice(0, TEXT_MOST) } : {},
+      ...text ? { text } : {},
+      box: [Math.round(v.r.width), Math.round(v.r.height)],
+      style: styleOf(v.cs)
+    };
+  }
+  var PageModel = {
+    read() {
+      const root2 = document.getElementById(CONFIG.ROOT_ID);
+      const ours = (el2) => root2 && root2.contains(el2);
+      const body = document.body;
+      const bcs = body ? getComputedStyle(body) : null;
+      const parts = [];
+      for (const el2 of document.querySelectorAll(PARTS)) {
+        if (parts.length >= P.MAX || ours(el2)) continue;
+        const v = visible(el2);
+        if (v) parts.push(partOf(el2, v));
+      }
+      const count = /* @__PURE__ */ new Map();
+      let scanned = 0;
+      for (const el2 of body ? body.getElementsByTagName("*") : []) {
+        if (++scanned > P.SCAN) break;
+        if (ours(el2) || FIELDS2.has(el2.tagName)) continue;
+        const cls = [...el2.classList].find((c) => !c.startsWith("debug-overlay-"));
+        if (!cls) continue;
+        const key2 = `${U.ident(el2.localName)}.${U.ident(cls)}`;
+        const seen = count.get(key2);
+        if (seen) seen.n++;
+        else count.set(key2, { selector: key2, n: 1, el: el2 });
+      }
+      const repeats = [];
+      for (const c of [...count.values()].filter((c2) => c2.n >= P.REPEAT).sort((a, b) => b.n - a.n)) {
+        if (repeats.length >= P.MAX) break;
+        const v = visible(c.el);
+        if (v) repeats.push({ selector: c.selector, count: c.n, example: U.selectorOf(c.el), style: styleOf(v.cs) });
+      }
+      return {
+        url: location.origin + location.pathname,
+        title: document.title,
+        viewport: [innerWidth, innerHeight],
+        page: bcs ? styleOf(bcs) : null,
+        parts,
+        repeats,
+        scanned: Math.min(scanned, P.SCAN),
+        ...scanned > P.SCAN ? { note: `repeats counted over the first ${P.SCAN} elements` } : {}
+      };
+    }
+  };
+
   // src/app/remote.js
   function pack3(p) {
     return {
@@ -8522,8 +8606,8 @@ ${decl.join("\n")}
       metaKey: !!mods.meta,
       altKey: !!mods.alt
     };
-    const P = typeof PointerEvent === "function" ? PointerEvent : null;
-    return P && type.startsWith("pointer") ? new P(type, { ...init, pointerId: 1, pointerType: "mouse", isPrimary: true }) : new MouseEvent(type, init);
+    const P2 = typeof PointerEvent === "function" ? PointerEvent : null;
+    return P2 && type.startsWith("pointer") ? new P2(type, { ...init, pointerId: 1, pointerType: "mouse", isPrimary: true }) : new MouseEvent(type, init);
   }
   function select(sel) {
     let el2 = null;
@@ -8703,6 +8787,12 @@ ${decl.join("\n")}
        yet, so preview and save are the AI's. They are still the person's to
        see (the chip says MOD n+1 while a preview is on trial) and theirs to
        undo (every row has its ✕). */
+    /** What the page is made of, for an author who cannot see it: its
+     *  ground, its parts with their addresses and looks, and its repeated
+     *  components. Never a field's value. Read before drafting a mod. */
+    page() {
+      return PageModel.read();
+    },
     /** The mods on this page and on the rest of this site, any this build
      *  refused, and the vocabulary a mod is held to. Call it before drafting. */
     mods() {

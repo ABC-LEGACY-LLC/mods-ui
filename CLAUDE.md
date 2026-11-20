@@ -870,6 +870,16 @@ the same row-index law every callback obeys; `report` is `Report.build()`,
 which is `copy()` without the clipboard. A command that reimplements what a
 button does is the A1 defect wearing a new name.
 
+**`page` is how an author who cannot see the page reads it** (`app/page-model.js`):
+the page's own ground and type, its parts (landmarks, headings, tables, forms,
+anything with a role), each with an address from `U.selectorOf`, and its
+repeated components with a selector a `match: "all"` rule can use. Its output
+leaves the browser for a model, so a part's text is its OWN text (direct text
+nodes, never a descendant's), and fields and contenteditable regions are never
+read. The first version reused `U.labelOf` and reported a textarea's contents
+inside `main`'s label; the test that caught it now covers a password, a
+textarea and an editable region.
+
 **Gestures, not tool names.** `click`, `drag` and `point` dispatch the
 pointer events a hand would, on the page, and whatever runtime is armed
 answers — a box for the lasso, a probe for paint. The file names no tool, so

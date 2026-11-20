@@ -73,6 +73,7 @@ the list.
 | `findings` | `[]` | the same, without sweeping |
 | `report` | `[]` | the report text |
 | `clear` | `[]` | `{pins: 0}` |
+| `page` | `[]` | `{url, title, viewport, page, parts:[{address, tag, role?, text?, box, style}], repeats:[{selector, count, example, style}], scanned}` — never a field's value |
 | `mods` | `[]` | `{page, mods:[{id, label, where, preview, rules:[{target, state, matches?}]}], elsewhere, refused, vocabulary}` |
 | `mod_preview` | `[doc]` | that mod's status — painted, not kept; refused with every reason if the grammar does not admit it |
 | `mod_save` | `[doc?]` | `{saved, here, status?}` — the doc given, or the one on trial |

@@ -34,6 +34,7 @@ import { Report } from '../services/report/index.js';
 import { Sweep } from '../services/findings/index.js';
 import { Controller } from './controller.js';
 import { ModsApp } from './mods.js';
+import { PageModel } from './page-model.js';
 
 /** One pin, as data a reader can locate it by. */
 function pack(p) {
@@ -244,6 +245,10 @@ const commands = {
      see (the chip says MOD n+1 while a preview is on trial) and theirs to
      undo (every row has its ✕). */
 
+  /** What the page is made of, for an author who cannot see it: its
+   *  ground, its parts with their addresses and looks, and its repeated
+   *  components. Never a field's value. Read before drafting a mod. */
+  page() { return PageModel.read(); },
   /** The mods on this page and on the rest of this site, any this build
    *  refused, and the vocabulary a mod is held to. Call it before drafting. */
   mods() { return ModsApp.list(); },

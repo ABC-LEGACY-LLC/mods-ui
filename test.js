@@ -4822,6 +4822,57 @@ let manyChecked = false;
   })();
 }
 
+console.log('\nA PAGE DESCRIBES ITSELF');
+/**
+ * `page` is what a model reads before it drafts a mod for a page it cannot
+ * see: the page's own ground and type, its parts with addresses a rule can
+ * bind to, and its repeated components for match-all rules. Its output
+ * leaves the browser, so a field's value must never be in it, and a
+ * password is the case that proves it.
+ */
+{
+  const w = new JSDOM('<!doctype html><html><head><title>Loads</title></head><body>' +
+    '<header><nav><a href="/">Home</a></nav></header>' +
+    '<main><h1>Loads</h1><table id="loads"><tbody><tr><td>1</td></tr></tbody></table>' +
+    '<form><input type="password" class="pw" value="hunter2-secret">' +
+    '<textarea class="note">other-secret</textarea>' +
+    '<div role="textbox" contenteditable="true">typed-secret</div></form>' +
+    '<button class="btn">A</button><button class="btn">B</button><button class="btn">C</button>' +
+    '<button class="btn">D</button><button class="btn">E</button></main></body></html>',
+    { url: 'https://example.test/loads', pretendToBeVisual: true, runScripts: 'outside-only',
+      virtualConsole: new VirtualConsole() }).window;
+  w.localStorage.setItem('__debug_overlay_seen', JSON.stringify(idsOnDisk));
+  // jsdom lays nothing out; a page model only reports what has a size
+  w.Element.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, right: 100, bottom: 20,
+                                                      width: 100, height: 20, x: 0, y: 0 });
+  let listener = null;
+  w.chrome = { runtime: { id: 'ext-1', onMessage: { addListener: (f) => { listener = f; } },
+                          getManifest: () => ({ version: '0' }) } };
+  w.eval(source);
+  let reply = null;
+  listener({ type: 'debug-overlay-remote', cmd: 'page', args: [] }, { id: 'ext-1' }, (r) => { reply = r; });
+  const pm = reply && reply.ok ? reply.result : {};
+  const tags = (pm.parts || []).map((p) => p.tag);
+  ok('the page names its parts: landmarks, headings, tables, forms',
+    ['header', 'nav', 'main', 'h1', 'table', 'form'].every((t) => tags.includes(t)) && pm.title === 'Loads',
+    JSON.stringify(reply).slice(0, 200));
+  ok('…each with an address that finds exactly that one element',
+    (pm.parts || []).every((p) => w.document.querySelectorAll(p.address).length === 1),
+    (pm.parts || []).map((p) => `${p.address}=${w.document.querySelectorAll(p.address).length}`).join(' '));
+  ok('…and the look a restyle starts from',
+    (pm.parts || []).every((p) => p.style && 'color' in p.style && 'background' in p.style) && !!pm.page,
+    JSON.stringify((pm.parts || [])[0] || {}));
+  const btn = (pm.repeats || []).find((r) => r.selector === 'button.btn');
+  ok('repeated components are counted, with a selector a match-all rule can use',
+    !!btn && btn.count === 5 && w.document.querySelectorAll(btn.example).length === 1,
+    JSON.stringify(pm.repeats || []).slice(0, 200));
+  ok('a field\'s value never leaves the page — not a password, a textarea or an editable region',
+    !/hunter2-secret|other-secret|typed-secret/.test(JSON.stringify(reply)) &&
+    tags.includes('div'),
+    (JSON.stringify(reply).match(/.{30}(hunter2-secret|other-secret|typed-secret).{10}/) || ['(clean)'])[0]);
+  w.close();
+}
+
 console.log('\nONE SESSION, ONE TOKEN, ONE BROWSER');
 /**
  * The MCP server (mcp/index.js), end to end: a real child process on a real
@@ -4897,7 +4948,7 @@ let mcpChecked = false;
         ['session', 'state', 'arm', 'set', 'pin', 'drag', 'point', 'audit', 'report'].every((x) => names.includes(x)),
         names.join(' '));
       ok('…and the mods layer\'s doors, removal marked destructive',
-        ['mods', 'mod_preview', 'mod_save', 'mod_discard', 'mod_remove', 'mods_export', 'mods_import'].every((x) => names.includes(x)) &&
+        ['page', 'mods', 'mod_preview', 'mod_save', 'mod_discard', 'mod_remove', 'mods_export', 'mods_import'].every((x) => names.includes(x)) &&
         ((list.result.tools.find((t) => t.name === 'mod_remove') || {}).annotations || {}).destructiveHint === true,
         names.filter((x) => /^mod/.test(x)).join(' ') || '(no mod tools)');
       ok('…each with a description an AI can act on and a schema',

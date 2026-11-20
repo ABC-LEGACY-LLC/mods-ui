@@ -282,6 +282,13 @@ const TOOLS = [
   /* MODS — the layer that WRITES the page. A mod is a JSON document held to
      a closed grammar: the AI drafts it, previews it on the real page, and
      saves it only once the person has agreed to keep it. */
+  { name: 'page',
+    description: 'What this page is made of, for drafting a mod without seeing it: the page\'s own colour, ' +
+      'background and type; its PARTS (header, nav, main, tables, headings, forms, anything with a role), each ' +
+      'with an ADDRESS a rule can bind to, its size and its computed colour, background, font and corner; and ' +
+      'its REPEATED components ("button.btn" ×24) with a selector a "match":"all" rule can use. Never the value ' +
+      'of any field. Read-only.',
+    inputSchema: obj({}), annotations: READS, run: () => call('page') },
   { name: 'mods',
     description: 'The mods changing this page (each rule bound / missing / ambiguous), how many change other ' +
       'pages of this site, any stored mod this build refused, and the VOCABULARY a mod is held to: every ' +
