@@ -67,11 +67,25 @@ function drop(c, item) {
   item.node?.remove();
 }
 
+/** The models the key in use can reach, in the picker, and whose they are
+ *  in the line that says where a message goes. Redrawn whenever the key
+ *  changes, so the picker never offers a model the key cannot use. */
+function models() {
+  const p = AI.PROVIDERS[Prefs.provider()];
+  const pick = $('#chatModel');
+  pick.textContent = '';
+  for (const m of (p ? p.models : [])) pick.append(Object.assign(document.createElement('option'),
+    { value: m.id, textContent: `${m.label} — ${m.note}` }));
+  pick.value = Prefs.model();
+  $('#chatTo').textContent = p ? p.label : 'the provider';
+}
+
 /** Draw the whole panel for the tab in view: setup, or the log and box. */
 function render() {
   const has = !!Prefs.key();
   $('#chatSetup').hidden = has;
   $('#chatMain').hidden = !has;
+  models();
   const log = $('#chatLog');
   log.textContent = '';
   const c = tabId != null ? chatOf(tabId) : null;
@@ -136,6 +150,15 @@ async function send() {
     add(c, { kind: 'note', text: `A different site (${origin.replace(/^\w+:\/\//, '')}) — a new conversation.` });
   }
   if (origin) c.origin = origin;
+  /* each provider keeps its history in its own shape, so a conversation
+     cannot cross from one to the other: the new key starts a new one */
+  const provider = Prefs.provider();
+  if (c.provider && c.provider !== provider) {
+    c.messages = [];
+    c.notes = [];
+    add(c, { kind: 'note', text: `A key from ${AI.PROVIDERS[provider].label} — a new conversation.` });
+  }
+  c.provider = provider;
   box.value = '';
   const content = c.notes.length ? [{ type: 'text', text: c.notes.join('\n') }, { type: 'text', text }] : text;
   c.notes = [];
@@ -143,7 +166,7 @@ async function send() {
   c.busy = true;
   if (shown(c)) controls();
   const live = { words: null, tool: null };
-  await turn(c, content, { key: Prefs.key(), model: Prefs.model(), tab: tabId, on: {
+  await turn(c, content, { key: Prefs.key(), provider, model: Prefs.model(), tab: tabId, on: {
     text(d) {
       if (!live.words) live.words = add(c, { kind: 'ai', text: '' });
       live.words.text += d;
@@ -165,7 +188,9 @@ async function send() {
       else if (ENDINGS[r.outcome]) add(c, { kind: 'note', tone: r.outcome === 'stopped' ? '' : 'bad', text: ENDINGS[r.outcome] });
       const u = r.usage || {};
       if (r.steps) {
-        const m = AI.MODELS.find((x) => x.id === r.model);
+        // a provider may answer with a dated id ("…-2026-10-26") for the one asked for
+        const m = Object.values(AI.PROVIDERS).flatMap((p) => p.models)
+          .find((x) => r.model === x.id || String(r.model).startsWith(x.id + '-'));
         add(c, { kind: 'usage', text: `${m ? m.label : r.model} · ${r.steps} step${r.steps === 1 ? '' : 's'} · ` +
           `${View.tokens((u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0))} in` +
           (u.cache_read_input_tokens ? ` (${View.tokens(u.cache_read_input_tokens)} cached)` : '') +
@@ -181,9 +206,6 @@ export const Chat = {
   init(opts) {
     post = opts.post;
     const pick = $('#chatModel');
-    for (const m of AI.MODELS) pick.append(Object.assign(document.createElement('option'),
-      { value: m.id, textContent: `${m.label} — ${m.note}` }));
-    pick.value = Prefs.model();
     pick.addEventListener('change', () => Prefs.setModel(pick.value));
     $('#chatKeySave').addEventListener('click', () => {
       const why = Prefs.setKey($('#chatKey').value);

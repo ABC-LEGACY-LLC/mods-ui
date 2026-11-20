@@ -488,15 +488,17 @@ layer that writes" section has the rules.
 
 The side panel's "Change this page" chat (`side-panel/ai/`) is a client of the
 AI door, not a door of its own. Its loop runs in the side panel, because its
-tools are the live page. It calls the Messages API with the person's own key
-and reaches the page with the door's commands, marked `via: 'chat'`: two
+tools are the live page. It calls the person's own provider with their own
+key (Anthropic's Messages API or OpenAI's Responses API, one step each, one
+loop for both) and reaches the page with the door's commands, marked
+`via: 'chat'`: two
 reads (`mods`, `page`) and two that paint without keeping (`mod_preview`,
 `mod_discard`). Keeping is a card button the person presses. It travels over
 the bridge like every other side-panel click (`modDecide` → `ModsApp.decide`),
 so the page, not the chat, decides whether that preview is still the one on
 trial.
 
-    person ──▶ chat (side panel) ──▶ api.anthropic.com
+    person ──▶ chat (side panel) ──▶ api.anthropic.com / api.openai.com
                  │   ▲                      │
                  │   └── tool_use ◀─────────┘
                  ▼

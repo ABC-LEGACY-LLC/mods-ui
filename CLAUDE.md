@@ -1059,24 +1059,31 @@ paint (`document_start`, deferred until the flash can be measured).
 
 "Change this page" in the side panel (`browser-extension-source/side-panel/ai/`)
 is a chat whose model reads the page, drafts a mod, previews it, and stops.
-**The person keeps or discards it.** Each rule here is a test in `THE CHAT
-DRAFTS, THE PERSON DECIDES`, checked by breaking it.
+**The person keeps or discards it.** The key is Anthropic's or OpenAI's. One
+loop (`ai/agent.js`) owns everything the two must not differ in, and each
+provider takes one step its own way (`ai/anthropic.js`, `ai/openai.js`).
+Each rule here is a test in `THE CHAT DRAFTS, THE PERSON DECIDES` or `THE
+SAME CHAT, ON AN OPENAI KEY`, checked by breaking it.
 
 - **The key is the person's, typed by hand, kept in the side panel's own
   `localStorage`.** That is the extension's origin, so no page and no content
   script can read it. It is the same place the AI session's token lives, and
   it is not the content script's `localStorage` that `Store` exists to avoid.
-  It is sent to `AI.HOST` only, which is passed to the client explicitly so no
-  profile or environment can choose a host. It never enters a page, a message
-  to a page, or a request body.
-- **A Claude subscription is not a way in, and that is not ours to change.**
+  The provider is read off the key itself (`sk-ant-` is Anthropic's, any other
+  `sk-` is OpenAI's), so no second setting can disagree with it. The key is
+  sent to that provider's host only, passed explicitly so no profile or
+  environment can choose one. It never enters a page, a message to a page, or
+  a request body. A conversation cannot cross providers: their histories have
+  different shapes, so a new key starts a new conversation.
+- **A subscription is not a way in, and that is not ours to change.**
   Anthropic's terms let no third party collect or store a Claude.ai sign-in,
-  so a sign-in token is refused at setup with the reason. A person with a
-  subscription and Claude Code already has a door: the MCP session.
-- **No permission was added.** The API answers an extension origin over CORS
+  so a sign-in token is refused at setup with the reason, and so is anything
+  that is neither provider's API key (a chat app's session token). A person
+  with a subscription and Claude Code already has a door: the MCP session.
+- **No permission was added.** Both APIs answer an extension origin over CORS
   (`access-control-allow-origin: *`, preflight included, checked 2026-11-20
-  against the SDK's exact header set). If that ever stops, the fix is a host
-  permission, and that is the owner's call.
+  against the exact headers each client sends). If that ever stops, the fix
+  is a host permission, and that is the owner's call.
 - **The model gets four tools and none of them keeps anything:** `mods`,
   `page`, `mod_preview`, `mod_discard`, all commands of the third door below,
   marked `via: 'chat'`. Keep and Discard are the person's buttons. They go over
@@ -1097,11 +1104,23 @@ DRAFTS, THE PERSON DECIDES`, checked by breaking it.
   `server-side-fallback-2026-07-01`) for Opus and Sonnet. Haiku has none, and a
   list of fallbacks for it is a 400. A refusal from the whole chain is said
   in words, not retried.
+- **OpenAI is a fetch, not an SDK.** The official `openai` package is 393 KB
+  minified, as heavy as the Anthropic block, for one endpoint. `ai/openai.js`
+  reads the Responses stream itself, and every event name and shape in it
+  was checked against the `openai` 7.52.0 types and OpenAI's own guides.
+  It runs **stateless** (`store: false`), so nothing is kept on OpenAI's side,
+  and OpenAI's rule for that is exact: every output item of every response
+  goes back in order, reasoning items included. A function call sent back
+  without the reasoning that produced it is refused, so `output` is appended
+  whole and never filtered. `max_output_tokens` counts reasoning, so it is
+  25 000, the room OpenAI's guide asks for. A call's arguments are a string
+  the model wrote; one that does not parse is answered INVALID_JSON and
+  never run. A 429 for credit is said, not retried.
 - **The page's chip says who is driving.** `Driver` in `app/remote.js` keeps
   one expiry per session (`socket`, `chat`), so a chat turn ending does not
   put out an MCP session's chip. The chat beats only while a turn runs. The
   side panel's MCP box shows the socket's commands, never the chat's.
-- **The SDK ships as its own block.** `@anthropic-ai/sdk` is pinned EXACTLY,
+- **The Anthropic SDK ships as its own block.** `@anthropic-ai/sdk` is pinned EXACTLY,
   to a release at least two weeks old when it was pinned. `build.js` bundles
   it once, minified, at the top of `side-panel.js`, with every bundled
   package's licence read from that package's folder. Its exports sit on one

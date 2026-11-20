@@ -342,16 +342,18 @@ button.primary[disabled]:hover {
       <h2>Change this page</h2>
       <div id="chatSetup">
         <p class="secnote">Describe a change and an AI drafts a mod, shows it on this
-          page, and you keep it or discard it. It runs on your own Anthropic API key.</p>
+          page, and you keep it or discard it. It runs on your own API key, from
+          Anthropic or from OpenAI.</p>
         <div class="rmrow">
-          <input id="chatKey" type="password" placeholder="sk-ant-…" spellcheck="false"
-            autocomplete="off" aria-label="Anthropic API key">
+          <input id="chatKey" type="password" placeholder="sk-ant-… or sk-…" spellcheck="false"
+            autocomplete="off" aria-label="API key, from Anthropic or OpenAI">
           <button id="chatKeySave" class="mini">Use this key</button>
         </div>
         <p id="chatKeySt" role="status"></p>
         <p class="secnote">The key stays in this browser, in the extension's own storage,
-          and is sent only to api.anthropic.com. Get one at console.anthropic.com — a
-          Claude subscription cannot be used here.</p>
+          and is sent only to its own provider: api.anthropic.com or api.openai.com. Get
+          one at console.anthropic.com or platform.openai.com — a chat subscription cannot
+          be used here.</p>
       </div>
       <div id="chatMain" hidden>
         <div id="chatLog" aria-live="polite"></div>
@@ -369,8 +371,9 @@ button.primary[disabled]:hover {
           <button id="chatNew" class="mini" title="Start a new conversation on this tab">New</button>
           <button id="chatForget" class="mini" title="Forget the API key in this browser">Forget key</button>
         </div>
-        <p class="secnote">Sent to Anthropic, under your key: your messages and a description of
-          this page — its parts, styles and short visible text, never what is typed in a field.</p>
+        <p class="secnote">Sent to <span id="chatTo">the provider</span>, under your key: your
+          messages and a description of this page — its parts, styles and short visible text,
+          never what is typed in a field.</p>
       </div>
     </section>
     <section class="whenOn">

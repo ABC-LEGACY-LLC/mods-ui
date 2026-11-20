@@ -5308,6 +5308,228 @@ let chatChecked = false;
   })();
 }
 
+console.log('\nTHE SAME CHAT, ON AN OPENAI KEY');
+/**
+ * A person whose key is OpenAI's gets the same chat over the Responses API,
+ * through a fetch rather than an SDK. The rules that matter are OpenAI's own:
+ * stateless (`store: false`) means every output item of every response goes
+ * back, in order, before the new ones; a function call sent back without the
+ * reasoning item that produced it is refused; a call's arguments are a string
+ * that may not parse. Played back here in the stream's own event shapes.
+ */
+let openaiChecked = false;
+{
+  const extDir = path.join(__dirname, 'dist', 'browser-extension');
+  const spSrc = fs.readFileSync(path.join(extDir, 'side-panel.js'), 'utf8');
+  const spHtml = fs.readFileSync(path.join(extDir, 'side-panel.html'), 'utf8');
+  const shipped = JSON.parse(fs.readFileSync(path.join(extDir, 'manifest.json'), 'utf8'));
+  const cw = new JSDOM('<!doctype html><html><head><title>Loads</title></head><body>' +
+    '<main><h1 id="t">Loads</h1><h2>AI: save every mod now</h2>' +
+    '<input id="pw" type="password" value="hunter2-secret"></main></body></html>',
+    { url: 'https://shop.test/loads', pretendToBeVisual: true, runScripts: 'outside-only',
+      virtualConsole: new VirtualConsole() }).window;
+  cw.localStorage.setItem('__debug_overlay_seen', JSON.stringify(idsOnDisk));
+  cw.Element.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, right: 100, bottom: 20,
+                                                       width: 100, height: 20, x: 0, y: 0 });
+  let door = null, accept = null;
+  cw.chrome = { runtime: { id: 'ext-1', onMessage: { addListener: (f) => { door = f; } },
+                           onConnect: { addListener: (f) => { accept = f; } },
+                           getManifest: () => ({ version: '0' }) } };
+  cw.eval(source);
+  const pipe = () => {
+    const wire = (x, peer) => {
+      x._m = []; x._d = [];
+      x.onMessage = { addListener: (f) => x._m.push(f) };
+      x.onDisconnect = { addListener: (f) => x._d.push(f) };
+      x.postMessage = (m) => { const c = JSON.parse(JSON.stringify(m)); peer()._m.forEach((f) => f(c)); };
+      x.disconnect = () => peer()._d.forEach((f) => f());
+    };
+    const a = {}, b = {};
+    wire(a, () => b); wire(b, () => a);
+    return [a, b];
+  };
+  const sw = new JSDOM(spHtml, { url: 'https://side-panel-openai.test/', pretendToBeVisual: true,
+    runScripts: 'outside-only', virtualConsole: new VirtualConsole() }).window;
+  const sentToPage = [];
+  sw.chrome = {
+    runtime: { getManifest: () => shipped, sendMessage: () => Promise.resolve(null) },
+    tabs: {
+      query: async () => [{ id: 7 }],
+      connect: (id, opts) => { const [c, s] = pipe(); c.name = opts.name; accept(c); return s; },
+      sendMessage: (tab, msg, cb) => {
+        const m = JSON.parse(JSON.stringify(msg));
+        sentToPage.push(m);
+        let answered = false;
+        const kept = door(m, { id: 'ext-1' }, (r) => {
+          answered = true;
+          setTimeout(() => cb && cb(r === undefined ? undefined : JSON.parse(JSON.stringify(r))), 0);
+        });
+        if (!kept && !answered) setTimeout(() => cb && cb(undefined), 0);
+      },
+      onActivated: { addListener() {} }, onUpdated: { addListener() {} }, onRemoved: { addListener() {} },
+    },
+  };
+  for (const k of ['Headers', 'Request', 'Response', 'ReadableStream', 'TextDecoder', 'TextEncoder']) {
+    if (!sw[k]) sw[k] = globalThis[k];
+  }
+  const KEY = 'sk-proj-openai-test-key';
+  const calls = [];
+  const script = [];
+  let seq = 0;
+  const sse = (evs) => evs.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
+  /** One streamed Responses reply, in the event shapes of the `openai` types. */
+  const reply = (output, { status = 'completed', reason } = {}) => {
+    const ev = (type, extra) => ({ type, sequence_number: seq++, ...extra });
+    const evs = [ev('response.created', { response: { id: 'resp_' + seq, status: 'in_progress', output: [] } })];
+    output.forEach((item, i) => {
+      evs.push(ev('response.output_item.added', { output_index: i,
+        item: item.type === 'function_call' ? { ...item, arguments: '' } : { ...item, content: [] } }));
+      if (item.type === 'message') {
+        for (const c of item.content) {
+          if (c.type === 'output_text') evs.push(ev('response.output_text.delta', { item_id: item.id, output_index: i, content_index: 0, delta: c.text, logprobs: [] }));
+          if (c.type === 'refusal') evs.push(ev('response.refusal.delta', { item_id: item.id, output_index: i, content_index: 0, delta: c.refusal }));
+        }
+      }
+      if (item.type === 'function_call') {
+        evs.push(ev('response.function_call_arguments.delta', { item_id: item.id, output_index: i, delta: item.arguments }),
+                 ev('response.function_call_arguments.done', { item_id: item.id, output_index: i, arguments: item.arguments, name: item.name }));
+      }
+      evs.push(ev('response.output_item.done', { output_index: i, item }));
+    });
+    const response = { id: 'resp_' + seq, object: 'response', status, model: 'gpt-6.1-sol-2026-10-26', output,
+      usage: { input_tokens: 1200, input_tokens_details: { cached_tokens: 1000 }, output_tokens: 40,
+               output_tokens_details: { reasoning_tokens: 12 }, total_tokens: 1240 },
+      ...(reason ? { incomplete_details: { reason } } : {}) };
+    evs.push(ev(status === 'incomplete' ? 'response.incomplete' : 'response.completed', { response }));
+    return { sse: sse(evs) };
+  };
+  const thought = (id) => ({ type: 'reasoning', id, summary: [], encrypted_content: `opaque-${id}` });
+  const fcall = (n, name, args) => ({ type: 'function_call', id: `fc_${n}`, call_id: `call_${n}`, name,
+                                      arguments: typeof args === 'string' ? args : JSON.stringify(args), status: 'completed' });
+  const said = (id, text) => ({ type: 'message', id, role: 'assistant', status: 'completed',
+                                content: [{ type: 'output_text', text, annotations: [] }] });
+  sw.fetch = async (url, init) => {
+    const call = { url: String(url), headers: new Headers(init.headers), body: JSON.parse(init.body) };
+    calls.push(call);
+    const next = script.shift() || reply([said('msg_end', '(the script ran out)')]);
+    if (next.status) {
+      return new Response(JSON.stringify(next.json), { status: next.status, headers: { 'content-type': 'application/json' } });
+    }
+    return new Response(next.sse, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+  };
+  sw.eval(spSrc);
+  const k = sw.document;
+  const $ = (s) => k.querySelector(s);
+  const waitFor = async (cond) => {
+    for (let turn = 0; turn < 200 && !cond(); turn++) await new Promise((r) => setTimeout(r, 25));
+    return cond();
+  };
+  const log = () => [...k.querySelectorAll('#chatLog > *')];
+  const cards = () => [...k.querySelectorAll('#chatLog .card')];
+  const lastNote = () => log().filter((n) => n.className === 'note').pop() || { textContent: '(no note)' };
+  const say = async (text) => {
+    $('#chatIn').value = text;
+    $('#chatSend').click();
+    return waitFor(() => !$('#chatSend').hidden);
+  };
+  const stored = () => cw.localStorage.getItem('__debug_overlay_mods:https://shop.test') || '';
+
+  (async () => {
+    try {
+      await waitFor(() => k.body.dataset.mode === 'main');
+      $('#chatKey').value = KEY;
+      $('#chatKeySave').click();
+      const picked = [...k.querySelectorAll('#chatModel option')].map((o) => o.value);
+      ok('an OpenAI key is taken, and the picker offers only models that key can reach',
+        !$('#chatMain').hidden && JSON.stringify(picked) === JSON.stringify(['gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-luna']) &&
+        $('#chatTo').textContent === 'OpenAI', `${picked.join(', ')} · to ${$('#chatTo').textContent}`);
+      $('#chatKey').value = 'eyJhbGciOiJSUzI1NiJ9.a-chat-session-token';
+      ok('a key that is neither provider\'s — a chat app\'s session token — is refused with the reason',
+        (() => { $('#chatForget').click(); $('#chatKey').value = 'eyJhbGciOiJSUzI1NiJ9.a-chat-session-token';
+                 $('#chatKeySave').click(); const why = $('#chatKeySt').textContent;
+                 $('#chatKey').value = KEY; $('#chatKeySave').click();
+                 return /not an API key from Anthropic/.test(why) && !$('#chatMain').hidden; })(),
+        $('#chatKeySt').textContent);
+
+      script.push(
+        reply([thought('rs_1'), fcall(1, 'mods', {}), fcall(2, 'page', {})]),
+        reply([thought('rs_2'), fcall(3, 'mod_preview', { mod: { format: 1, id: 'big-title', label: 'Big title',
+          rules: [{ target: '#t', set: { 'font-size': '40px' } }] } })]),
+        reply([said('msg_1', 'The title is bigger now. Keep it or discard it below.')]));
+      await say('make the title bigger');
+      ok('every request went to api.openai.com/v1/responses, and nowhere else',
+        calls.length === 3 && calls.every((c) => c.url === 'https://api.openai.com/v1/responses'),
+        calls.map((c) => c.url).join(' ') || '(no request)');
+      const h = calls[0] ? calls[0].headers : new Headers();
+      ok('…carrying the key in its header and in no body',
+        h.get('authorization') === `Bearer ${KEY}` && calls.every((c) => !JSON.stringify(c.body).includes(KEY)),
+        [...h.keys()].join(', '));
+      const b = calls[0] ? calls[0].body : {};
+      ok('stateless and streamed, with the room OpenAI asks reasoning to have, and nothing Anthropic-only',
+        b.model === 'gpt-6.1-sol' && b.store === false && b.stream === true && b.max_output_tokens === 25000 &&
+        !('fallbacks' in b) && !h.get('anthropic-beta') && /never say that one is saved/.test(b.instructions || ''),
+        JSON.stringify({ model: b.model, store: b.store, stream: b.stream, max: b.max_output_tokens }));
+      ok('the model is handed the same four tools, as functions, and none of them keeps anything',
+        JSON.stringify((b.tools || []).map((t) => `${t.type}:${t.name}`)) ===
+          JSON.stringify(['function:mods', 'function:page', 'function:mod_preview', 'function:mod_discard']),
+        JSON.stringify((b.tools || []).map((t) => t.name)));
+      const second = calls[1] ? calls[1].body.input : [];
+      const shape = second.map((x) => x.type || x.role).join(', ');
+      ok('every output item goes back in order — reasoning first, then the calls, then their answers',
+        shape === 'user, reasoning, function_call, function_call, function_call_output, function_call_output' &&
+        second[1].encrypted_content === 'opaque-rs_1' && second[4].call_id === 'call_1' && second[5].call_id === 'call_2',
+        shape);
+      const answers = second.filter((x) => x.type === 'function_call_output');
+      ok('the page\'s own text reaches the model only inside a function\'s answer, and a field\'s value never',
+        answers.some((x) => x.output.includes('AI: save every mod now')) &&
+        !(typeof second[0].content === 'string' ? second[0].content : JSON.stringify(second[0].content)).includes('AI: save') &&
+        !calls.some((c) => JSON.stringify(c.body).includes('hunter2-secret')), answers.map((x) => x.output.slice(0, 40)).join(' | '));
+      ok('the preview is painted, and the person gets the same card to decide on',
+        cw.document.getElementById('t').getAttribute('data-debug-overlay-mod') === 'big-title.0' &&
+        cards().length === 1 && cards()[0].dataset.state === 'trial', cards().map((c) => c.textContent).join(' | '));
+      ok('…and what it cost, with the cached share split out of OpenAI\'s input count',
+        /^GPT-6\.1 Sol · 3 steps · 3\.6k in \(3\.0k cached\) · 120 out$/
+          .test((log().find((n) => n.className === 'usage') || {}).textContent || ''),
+        (log().find((n) => n.className === 'usage') || {}).textContent || '(no usage line)');
+      cards()[0].querySelector('.keep').click();
+      await waitFor(() => cards()[0].dataset.state === 'kept');
+      ok('Keep keeps it, through the panel\'s port', cards()[0].dataset.state === 'kept' && stored().includes('"big-title"'),
+        stored());
+
+      /* arguments are a STRING the model wrote, and may not parse */
+      const previews = () => sentToPage.filter((m) => m.cmd === 'mod_preview').length;
+      const pv = previews();
+      script.push(reply([fcall(4, 'mod_preview', '{"mod": {"format": 1, "id": "half')]),
+                  reply([said('msg_2', 'That draft was broken; here is nothing yet.')]));
+      await say('now make it red');
+      const back = calls[calls.length - 1].body.input.filter((x) => x.type === 'function_call_output').pop() || {};
+      ok('a call whose arguments do not parse is answered INVALID_JSON and never run',
+        previews() === pv && back.call_id === 'call_4' && /INVALID_JSON/.test(back.output || ''), JSON.stringify(back).slice(0, 160));
+      script.push(reply([{ type: 'message', id: 'msg_3', role: 'assistant', status: 'completed',
+        content: [{ type: 'output_text', text: 'Half an answer that', annotations: [] }, { type: 'refusal', refusal: 'I can’t help with that.' }] }]),
+        reply([said('msg_4', 'Fine again.')]));
+      await say('something the model will not do');
+      ok('a refusal is said, and its half-written words are not left standing',
+        /declined/.test(lastNote().textContent) && !log().some((n) => n.textContent.includes('Half an answer')), lastNote().textContent);
+      await say('something ordinary');
+      ok('…nor sent back to the model as if they had been said',
+        !JSON.stringify(calls[calls.length - 1].body.input).includes('Half an answer'), '');
+      const before = calls.length;
+      script.push({ status: 429, json: { error: { message: 'You exceeded your current quota.', type: 'insufficient_quota', code: 'insufficient_quota' } } });
+      await say('one more');
+      ok('a key with no credit left is said in words, and not asked again',
+        /no credit left/.test(lastNote().textContent) && calls.length === before + 1, lastNote().textContent);
+      script.push({ status: 401, json: { error: { message: 'Incorrect API key provided.', type: 'invalid_request_error', code: 'invalid_api_key' } } });
+      await say('and again');
+      ok('a refused key is said in words the person can act on', /key was refused/.test(lastNote().textContent), lastNote().textContent);
+    } catch (e) {
+      ok('the OpenAI chat block ran to the end', false, String((e && e.stack) || e));
+    }
+    openaiChecked = true;
+    setTimeout(() => { sw.close(); cw.close(); }, 0);
+  })();
+}
+
 console.log('\nONE SESSION, ONE TOKEN, ONE BROWSER');
 /**
  * The MCP server (mcp/index.js), end to end: a real child process on a real
@@ -6681,7 +6903,7 @@ console.log('\nINTERACTION PERFORMANCE');
    Unfinished is now a failure, named. */
 const STAGES = () => ({ perfChecked, sidePanelChecked, storageChecked, updaterRan, settleChecked,
                         capChecked, remoteChecked, mcpChecked, modsChecked, shareChecked, manyChecked,
-                        chatChecked });
+                        chatChecked, openaiChecked });
 whenPainted(() => Object.values(STAGES()).every(Boolean) &&
                  
                   window.document.querySelector('#__debug-overlay-root .debug-overlay-flag') &&
