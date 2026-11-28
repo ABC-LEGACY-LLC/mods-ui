@@ -679,6 +679,12 @@ cliff, and it is deliberate — an install below it can only be reinstalled from
 the ZIP, and no new release can soften the message it prints, because that
 message comes from code already on its disk.
 
+**A refused write names its file** ("failed: writing content.js — Aborted due
+to security policy"). A managed Chrome refused the FIRST write. That means
+every write is blocked, so the install is updated from the ZIP. That is a
+different problem from a scanner disliking one file, and it used to have to
+be inferred from which "wrote" lines were missing.
+
 `update.html` is written AFTER the updater it names. A page naming a script
 that is not there is a dead update screen with no way to repair itself.
 
@@ -1047,6 +1053,32 @@ that was checked by breaking it.
   another site is refused whole. Export needs no permission (a blob link).
   Import needs a click in the document that owns the file picker, so the side
   panel picks its own file and sends the bytes (`modsImport`).
+
+Three rules came from reading 4truck's own mods engine (the owner's private
+reference repo). Each was adapted rather than copied, because 4truck restyles
+a cooperating host and this restyles pages that do not cooperate. Each is a
+test in `A PREVIEW SAYS WHAT IT CHANGED`, checked by breaking it.
+
+- **An edit must see what it edits.** `mods` lists each rule with its `set`
+  and `match`. Without them, "a bit bigger" was drafted blind. A preview
+  under a kept mod's id then replaced the kept mod with whatever subset the
+  model remembered, and for `where: "*"` the loss landed on pages nobody had
+  previewed. The prompt and both tool descriptions say to carry `where` and
+  every rule.
+- **A declaration that changes nothing is named.** The engine reads the
+  computed value of each property on the trial's first bound element twice:
+  before anything is stamped, and after. A property that did not move is
+  `idle`, and it is shown on the Mods row and the chat card and handed to the
+  model. A more specific page rule that is also !important, an inline
+  !important, or a sheet the page adds after ours all beat a mod, and the
+  row used to go on saying "on". Nothing is claimed about an element that is
+  transitioning or animating, because the value read right after a change is
+  the one it is leaving. jsdom's cascade ignores specificity among !important
+  rules, so the suite proves this with the "page already shows that value"
+  case. The same comparison catches both.
+- **The vocabulary says what each kind looks like** (`describe().kinds`).
+  Bare kind names left the model guessing, and every wrong guess cost a
+  refused preview and another paid step.
 
 Authoring is an AI's: the side panel's chat (below), or an MCP session that
 previews and saves once the person agrees. The person's controls exist from

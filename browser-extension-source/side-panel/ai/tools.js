@@ -24,9 +24,11 @@ const obj = (properties = {}, required = []) =>
 
 export const TOOLS = [
   { name: 'mods',
-    description: 'The mods already changing this page (each rule bound, missing or ambiguous), how many ' +
+    description: 'The mods already changing this page, each with its "where" and every rule\'s target, match and ' +
+      'set (bound, missing or ambiguous), how many ' +
       'change other pages of this site, any stored mod this build refused, and the VOCABULARY a mod is held ' +
-      'to: every property it may set, its kind, the words it accepts and its bounds. Call it before drafting. ' +
+      'to: every property it may set, its kind, the words it accepts, its bounds, and what each kind looks like. ' +
+      'Call it before drafting. ' +
       'Read-only.',
     input_schema: obj(), eager_input_streaming: true },
   { name: 'page',
@@ -47,8 +49,9 @@ export const TOOLS = [
       'A rule names one element unless it says "match": "all"; then it changes EVERY element its target names ' +
       '(up to 2000). Values are refused unless the vocabulary from mods admits them: no url(), var() or ' +
       'anything that reaches outside the value. Returns each rule\'s binding; a target that matches no element, ' +
-      'or several, is not painted, so fix the address rather than widening it. The person keeps or discards ' +
-      'the preview with the buttons the chat shows.',
+      'or several, is not painted, so fix the address rather than widening it. A rule\'s "idle" names ' +
+      'properties that changed nothing on screen. Previewing under a kept mod\'s id replaces it: carry its ' +
+      'where and every rule it should keep. The person keeps or discards the preview with the buttons the chat shows.',
     input_schema: obj({ mod: { type: 'object', description: 'The mod document.' } }, ['mod']),
     eager_input_streaming: true },
   { name: 'mod_discard',

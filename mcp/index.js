@@ -292,7 +292,8 @@ const TOOLS = [
       'of any field. Read-only.',
     inputSchema: obj({}), annotations: READS, run: () => call('page') },
   { name: 'mods',
-    description: 'The mods changing this page (each rule bound / missing / ambiguous), how many change other ' +
+    description: 'The mods changing this page, each with its where and every rule\'s target, match and set ' +
+      '(bound / missing / ambiguous), how many change other ' +
       'pages of this site, any stored mod this build refused, and the VOCABULARY a mod is held to: every ' +
       'property it may set, its kind, accepted words and bounds. Call it before drafting a mod. Read-only.',
     inputSchema: obj({}), annotations: READS, run: () => call('mods') },
@@ -304,8 +305,10 @@ const TOOLS = [
       '"13px", "display":"none", …}}]}. A rule names ONE element unless it says "match":"all" — then it ' +
       'changes EVERY element its target names (e.g. "td", "button.primary"), up to 2000. Values are refused unless the vocabulary from `mods` admits them; no ' +
       'url(), var() or anything else that reaches outside the value. Returns each rule\'s binding: a target ' +
-      'that matches no element or several is NOT painted — fix the address, do not widen it. Show the ' +
-      'person, then save or discard.',
+      'that matches no element or several is NOT painted — fix the address, do not widen it. A rule\'s "idle" ' +
+      'names properties that changed nothing on screen (the page already shows that value, or a stronger rule ' +
+      'of its own wins) — do not report those as changed. Previewing under a KEPT mod\'s id replaces it: carry ' +
+      'its where and every rule it should keep, as `mods` shows them. Show the person, then save or discard.',
     inputSchema: obj({ mod: { type: 'object' } }, ['mod']), annotations: ACTS,
     run: (a) => call('mod_preview', [a.mod]) },
   { name: 'mod_save',

@@ -37,9 +37,12 @@ export function bindingOf(status) {
   const bound = rules.filter((r) => r.state === 'bound');
   const els = bound.reduce((k, r) => k + (r.matches || 1), 0);
   const lost = rules.length - bound.length;
+  // a property the page overrides, or already shows, is not a change: say so
+  const idle = bound.flatMap((r) => r.idle || []);
   return `${rules.length} rule${rules.length === 1 ? '' : 's'} · ` +
     `${bound.length} painted on ${els} element${els === 1 ? '' : 's'}` +
-    (lost ? ` · ${lost} found no single element, not painted` : '');
+    (lost ? ` · ${lost} found no single element, not painted` : '') +
+    (idle.length ? ` · ${idle.join(', ')} change${idle.length === 1 ? 's' : ''} nothing here` : '');
 }
 
 const CARD_WORDS = {

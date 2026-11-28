@@ -154,8 +154,26 @@ export function checkValue(prop, raw) {
   return r;
 }
 
+/* What each kind looks like, in words a model can write to. Bare kind names
+   ("lengths", "fontstack") left the model guessing, and every wrong guess
+   cost a refused preview and another paid step. Said once per kind, not per
+   property, and written from the patterns above, so they cannot promise a
+   form the grammar refuses. */
+const FORMS = {
+  length: '0, or a number with px, rem, em, ch, %, vh or vw: 14px, 1.25rem, 50%',
+  lengths: '1 to 4 lengths separated by spaces, as in CSS shorthand: 4px 8px',
+  number: 'a plain number within min and max: 0.8',
+  lineheight: 'a multiplier of at most 10 (1.4) or a length (20px)',
+  colour: '#rgb, #rrggbb or #rrggbbaa, a function such as rgb(…), hsl(…) or oklch(…) with plain numbers ' +
+          'inside (never var() or a nested function), or a colour name',
+  fontstack: 'up to 8 family names separated by commas, quoted when they hold spaces; end with a generic ' +
+             'family (sans-serif, serif, monospace) because any other face shows only where it is installed',
+  enum: 'exactly one of the words listed for it',
+};
+
 /** The vocabulary as a model needs it: each property, its kind, the words it
- *  takes and its bounds. Plain data — the AI door sends it as it stands. */
+ *  takes and its bounds, and what each kind looks like. Plain data — the AI
+ *  door sends it as it stands. */
 export function describe() {
   const out = {};
   for (const [prop, spec] of Object.entries(PROPS)) {
@@ -165,5 +183,6 @@ export function describe() {
     if (spec.kind === 'number') Object.assign(d, { min: spec.min, max: spec.max });
     out[prop] = d;
   }
-  return { props: out, bounds: { px: CONFIG.MODS.PX, em: CONFIG.MODS.EM, pct: CONFIG.MODS.PCT } };
+  return { props: out, kinds: FORMS, words: 'a word listed for a property is always taken as it stands',
+           bounds: { px: CONFIG.MODS.PX, em: CONFIG.MODS.EM, pct: CONFIG.MODS.PCT } };
 }

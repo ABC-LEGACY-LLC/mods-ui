@@ -1,4 +1,4 @@
-/* Debug Overlay v3.8.210 — the extension gate */
+/* Debug Overlay v3.8.211 — the extension gate */
 
 /*
 HOW TO USE
@@ -502,7 +502,7 @@ HOW TO USE
     // manifest that ships it, and an overlay that cannot say which version it
     // is makes a stale install look exactly like a current one — which is the
     // failure this project has already had once, from the other end.
-    VERSION: "3.8.210",
+    VERSION: "3.8.211",
     // Substituted like VERSION, from release.json: the MANIFEST the extension
     // publishes, which is the one file that moves with every release. It was
     // the userscript's meta header until that gate was withdrawn — and that
@@ -7184,17 +7184,38 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
     for (const e of document.querySelectorAll(`[${M.ATTR}]`)) e.removeAttribute(M.ATTR);
   }
   var painted = () => trial ? [...saved.filter((m) => m.id !== trial.id), trial] : saved.slice();
+  function read(el2, props) {
+    const cs = getComputedStyle(el2);
+    const out = {};
+    for (const p of props) out[p] = cs.getPropertyValue(p);
+    return out;
+  }
+  function steady(el2) {
+    const cs = getComputedStyle(el2);
+    const moving = String(cs.transitionDuration || "0s").split(",").some((d) => parseFloat(d) > 0);
+    return !moving && (!cs.animationName || cs.animationName === "none");
+  }
   function paint() {
     unstamp();
     const css = [];
-    status2 = painted().map((mod) => ({
+    const plan = painted().map((mod) => ({
+      mod,
+      rules: mod.rules.map((rule, i) => ({ rule, i, b: bind(rule.target, rule.match === "all") }))
+    }));
+    const judged = [];
+    for (const p of plan) {
+      if (p.mod !== trial) continue;
+      for (const x of p.rules) {
+        if (x.b.state === "bound") judged.push({ x, before: read(x.b.els[0], Object.keys(x.rule.set)) });
+      }
+    }
+    status2 = plan.map(({ mod, rules: rules6 }) => ({
       id: mod.id,
       label: mod.label,
       where: mod.where,
       preview: mod === trial,
-      rules: mod.rules.map((rule, i) => {
-        const every = rule.match === "all";
-        const b = bind(rule.target, every);
+      rules: rules6.map((x) => {
+        const { rule, i, b } = x;
         const token = `${mod.id}.${i}`;
         if (b.state === "bound") {
           for (const el2 of b.els) stamp(el2, token);
@@ -7203,14 +7224,16 @@ ${Math.round(r.width)}×${Math.round(r.height)}`;
 ${decl.join("\n")}
 }`);
         }
-        return {
+        x.status = {
           target: rule.target,
-          every,
+          every: rule.match === "all",
+          set: rule.set,
           token,
           state: b.state,
           n: b.n,
           el: b.els ? b.els[0] : null
         };
+        return x.status;
       })
     }));
     let sheet = document.getElementById(M.STYLE_ID);
@@ -7223,6 +7246,13 @@ ${decl.join("\n")}
       const text = css.join("\n");
       if (sheet.textContent !== text) sheet.textContent = text;
     } else if (sheet) sheet.remove();
+    for (const { x, before } of judged) {
+      const el2 = x.b.els[0];
+      if (!steady(el2)) continue;
+      const after = read(el2, Object.keys(before));
+      const idle = Object.keys(before).filter((p) => before[p] !== "" && before[p] === after[p]);
+      if (idle.length) x.status.idle = idle;
+    }
     Engine.onChange?.();
   }
   var stale = () => status2.some((m) => m.rules.some((r) => r.state !== "bound" || !r.every && !r.el.isConnected));
@@ -7431,6 +7461,15 @@ ${decl.join("\n")}
       return no(`the browser does not accept ${r.value} for ${prop}`);
     return r;
   }
+  var FORMS = {
+    length: "0, or a number with px, rem, em, ch, %, vh or vw: 14px, 1.25rem, 50%",
+    lengths: "1 to 4 lengths separated by spaces, as in CSS shorthand: 4px 8px",
+    number: "a plain number within min and max: 0.8",
+    lineheight: "a multiplier of at most 10 (1.4) or a length (20px)",
+    colour: "#rgb, #rrggbb or #rrggbbaa, a function such as rgb(…), hsl(…) or oklch(…) with plain numbers inside (never var() or a nested function), or a colour name",
+    fontstack: "up to 8 family names separated by commas, quoted when they hold spaces; end with a generic family (sans-serif, serif, monospace) because any other face shows only where it is installed",
+    enum: "exactly one of the words listed for it"
+  };
   function describe() {
     const out = {};
     for (const [prop, spec] of Object.entries(PROPS)) {
@@ -7440,7 +7479,12 @@ ${decl.join("\n")}
       if (spec.kind === "number") Object.assign(d, { min: spec.min, max: spec.max });
       out[prop] = d;
     }
-    return { props: out, bounds: { px: CONFIG.MODS.PX, em: CONFIG.MODS.EM, pct: CONFIG.MODS.PCT } };
+    return {
+      props: out,
+      kinds: FORMS,
+      words: "a word listed for a property is always taken as it stands",
+      bounds: { px: CONFIG.MODS.PX, em: CONFIG.MODS.EM, pct: CONFIG.MODS.PCT }
+    };
   }
 
   // src/mods/doc.js
@@ -7887,7 +7931,14 @@ ${decl.join("\n")}
     label: m.label,
     where: m.where,
     preview: m.preview,
-    rules: m.rules.map((r) => ({ target: r.target, state: r.state, ...r.n ? { matches: r.n } : {} }))
+    rules: m.rules.map((r) => ({
+      target: r.target,
+      ...r.every ? { match: "all" } : {},
+      set: r.set,
+      state: r.state,
+      ...r.n ? { matches: r.n } : {},
+      ...r.idle ? { idle: r.idle } : {}
+    }))
   });
   var statusOf = (id) => {
     const m = Engine.status().find((x) => x.id === id);
@@ -7913,11 +7964,13 @@ ${decl.join("\n")}
         const why = lost.map((r) => r.state === "ambiguous" ? `${r.target} matches ${r.n}` : r.state === "too-many" ? `${r.target} matches ${r.n} — too broad to paint` : `${r.target} not found`);
         const n = m.rules.length;
         const els = bound.reduce((k, r) => k + r.n, 0);
+        const idle = bound.flatMap((r) => r.idle || []);
+        const quiet = idle.length ? ` · ${idle.join(", ")} change${idle.length === 1 ? "s" : ""} nothing here` : "";
         return {
           tag: m.preview ? "preview" : lost.length ? `${bound.length}/${n}` : "on",
           label: m.label,
-          detail: lost.length ? why.join(" · ") : `${n} rule${n === 1 ? "" : "s"} on ${els} element${els === 1 ? "" : "s"} · ` + (m.where.path === "*" ? "whole site" : "this page"),
-          accent: m.preview ? "review" : lost.length ? "warn" : void 0,
+          detail: (lost.length ? why.join(" · ") : `${n} rule${n === 1 ? "" : "s"} on ${els} element${els === 1 ? "" : "s"} · ` + (m.where.path === "*" ? "whole site" : "this page")) + quiet,
+          accent: m.preview ? "review" : lost.length || idle.length ? "warn" : void 0,
           el: bound.length ? bound[0].el : void 0,
           removable: true,
           rmTitle: m.preview ? "Discard this preview — nothing was saved" : "Remove this mod — the page goes back to how it was",

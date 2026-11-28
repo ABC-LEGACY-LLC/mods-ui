@@ -70,22 +70,56 @@ function unstamp() {
  *  with the same id: that is what editing one looks like before it is kept. */
 const painted = () => (trial ? [...saved.filter((m) => m.id !== trial.id), trial] : saved.slice());
 
+/** The computed values of `props` on `el`, as strings, read now. */
+function read(el, props) {
+  const cs = getComputedStyle(el);
+  const out = {};
+  for (const p of props) out[p] = cs.getPropertyValue(p);
+  return out;
+}
+
+/** Can a before/after comparison be believed on `el`? Not while it is
+ *  transitioning or animating: the value read right after a change is the
+ *  one it is leaving, and that would read as "changed nothing". */
+function steady(el) {
+  const cs = getComputedStyle(el);
+  const moving = String(cs.transitionDuration || '0s').split(',').some((d) => parseFloat(d) > 0);
+  return !moving && (!cs.animationName || cs.animationName === 'none');
+}
+
 function paint() {
   unstamp();
   const css = [];
-  status = painted().map((mod) => ({
+  const plan = painted().map((mod) => ({
+    mod, rules: mod.rules.map((rule, i) => ({ rule, i, b: bind(rule.target, rule.match === 'all') })),
+  }));
+  /* A DECLARATION THAT CHANGES NOTHING IS NAMED. A page rule that is more
+     specific and also !important, an inline !important, or a sheet the page
+     adds after ours, wins against a mod, and the row would go on saying "on".
+     So for the mod on trial, the first bound element of each rule is read
+     BEFORE anything is stamped (the page as it is) and again after: a
+     property whose computed value did not move is `idle`. Only the trial,
+     because it is the moment an author is waiting for the answer. */
+  const judged = [];
+  for (const p of plan) {
+    if (p.mod !== trial) continue;
+    for (const x of p.rules) {
+      if (x.b.state === 'bound') judged.push({ x, before: read(x.b.els[0], Object.keys(x.rule.set)) });
+    }
+  }
+  status = plan.map(({ mod, rules }) => ({
     id: mod.id, label: mod.label, where: mod.where, preview: mod === trial,
-    rules: mod.rules.map((rule, i) => {
-      const every = rule.match === 'all';
-      const b = bind(rule.target, every);
+    rules: rules.map((x) => {
+      const { rule, i, b } = x;
       const token = `${mod.id}.${i}`;
       if (b.state === 'bound') {
         for (const el of b.els) stamp(el, token);
         const decl = Object.entries(rule.set).map(([p, v]) => `  ${p}: ${v} !important;`);
         css.push(`[${M.ATTR}~="${token}"] {\n${decl.join('\n')}\n}`);
       }
-      return { target: rule.target, every, token, state: b.state, n: b.n,
-               el: b.els ? b.els[0] : null };
+      x.status = { target: rule.target, every: rule.match === 'all', set: rule.set, token,
+                   state: b.state, n: b.n, el: b.els ? b.els[0] : null };
+      return x.status;
     }),
   }));
   let sheet = document.getElementById(M.STYLE_ID);
@@ -98,6 +132,13 @@ function paint() {
     const text = css.join('\n');
     if (sheet.textContent !== text) sheet.textContent = text;
   } else if (sheet) sheet.remove();
+  for (const { x, before } of judged) {
+    const el = x.b.els[0];
+    if (!steady(el)) continue;   // cannot tell; say nothing rather than guess
+    const after = read(el, Object.keys(before));
+    const idle = Object.keys(before).filter((p) => before[p] !== '' && before[p] === after[p]);
+    if (idle.length) x.status.idle = idle;
+  }
   Engine.onChange?.();
 }
 

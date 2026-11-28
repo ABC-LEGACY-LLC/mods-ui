@@ -863,6 +863,7 @@ console.log('\nONE GATE, AND ONE THAT IS FROZEN');
     'a blocked write would leave a manifest naming files that do not exist');
   ok('and a blocked write says so, and says it is safe to retry',
     /Safe Browsing\|security policy/.test(updJs) &&
+    /'failed: ' \+ \(writing \? `writing \$\{writing\} — ` : ''\)/.test(updJs) &&
     updJs.includes('A security check blocked the write.'),
     'the commonest real failure would read as an unexplained crash');
   /* …but ONLY a real one. The classifier matched /blocked/ anywhere, so a
@@ -4910,6 +4911,64 @@ console.log('\nA PAGE DESCRIBES ITSELF');
   const rows = [...w.document.querySelectorAll('#__debug-overlay-root *')].map((n) => n.textContent).join(' ');
   ok('…and nothing the overlay drew on the page says it either',
     !/typed-secret|other-secret|typed-in-card/.test(rows), (rows.match(/.{20}(typed-[a-z-]+|other-secret).{10}/) || ['(clean)'])[0]);
+  w.close();
+}
+
+console.log('\nA PREVIEW SAYS WHAT IT CHANGED');
+/**
+ * Two gaps 4truck's reference engine pointed at. A model editing a kept mod
+ * must SEE what it sets, or "a bit bigger" is drafted blind and a preview
+ * under the same id replaces the kept mod with whatever subset it remembered.
+ * And a declaration that changes nothing on screen (the page already shows
+ * that value, or a stronger rule of its own wins) must be named, or the row
+ * goes on saying "on". jsdom's cascade ignores specificity among !important
+ * rules, so the "already shows it" case is what this can prove; the
+ * comparison that catches both is the same before/after read.
+ */
+{
+  const w = new JSDOM('<!doctype html><html><head><title>t</title><style>' +
+    '.calm { color: rgb(0, 128, 0); } .slow { color: rgb(0, 0, 128); transition-duration: 0.3s; }' +
+    '</style></head><body><p class="calm" id="c">calm</p><p class="slow" id="s">slow</p></body></html>',
+    { url: 'https://idle.test/', pretendToBeVisual: true, runScripts: 'outside-only',
+      virtualConsole: new VirtualConsole() }).window;
+  w.localStorage.setItem('__debug_overlay_seen', JSON.stringify(idsOnDisk));
+  let listener = null;
+  w.chrome = { runtime: { id: 'ext-1', onMessage: { addListener: (f) => { listener = f; } },
+                          getManifest: () => ({ version: '0' }) } };
+  w.eval(source);
+  const door = (cmd, args = []) => {
+    let r = null;
+    listener({ type: 'debug-overlay-remote', cmd, args }, { id: 'ext-1' }, (x) => { r = x; });
+    return r;
+  };
+  const kept = { format: 1, id: 'calm', label: 'Calm', rules: [
+    { target: '#c', set: { 'font-size': '18px' } }, { target: 'p', match: 'all', set: { 'letter-spacing': '1px' } }] };
+  door('mod_save', [kept]);
+  const listed = door('mods');
+  const m = listed && listed.ok ? listed.result.mods.find((x) => x.id === 'calm') : null;
+  ok('a kept mod is listed with what every rule SETS, and which rule means many',
+    !!m && (m.rules[0].set || {})['font-size'] === '18px' && !m.rules[0].match &&
+    m.rules[1].match === 'all' && (m.rules[1].set || {})['letter-spacing'] === '1px',
+    JSON.stringify(m || listed).slice(0, 240));
+  const vocab = listed && listed.ok ? listed.result.vocabulary : {};
+  ok('…and the vocabulary says what each kind LOOKS like, not only its name',
+    !!vocab.kinds && /4px 8px/.test(vocab.kinds.lengths) && /generic family/.test(vocab.kinds.fontstack) &&
+    Object.values(vocab.props).every((p) => p.kind in vocab.kinds), JSON.stringify(vocab.kinds || {}).slice(0, 200));
+
+  const pv = door('mod_preview', [{ format: 1, id: 'same', label: 'Same', rules: [
+    { target: '#c', set: { color: 'rgb(0, 128, 0)', 'font-style': 'italic' } }] }]);
+  const rule = pv && pv.ok ? pv.result.rules[0] : {};
+  ok('a declaration the page already shows is named idle, and one that changed is not',
+    Array.isArray(rule.idle) && rule.idle.includes('color') && !rule.idle.includes('font-style'),
+    JSON.stringify(rule));
+  w.document.querySelector('#__debug-overlay-bar [data-mods]').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  const listText = (w.document.getElementById('__debug-overlay-list') || {}).textContent || '';
+  ok('…and the Mods row says so, rather than counting it as a change',
+    /color changes nothing here/.test(listText), listText.slice(0, 240) || '(no list)');
+  const moving = door('mod_preview', [{ format: 1, id: 'same', label: 'Same', rules: [
+    { target: '#s', set: { color: 'rgb(0, 0, 128)' } }] }]);
+  ok('…but nothing is claimed about an element mid-transition, where the read lies',
+    !!(moving && moving.ok) && !moving.result.rules[0].idle, JSON.stringify(moving && moving.result.rules[0]));
   w.close();
 }
 

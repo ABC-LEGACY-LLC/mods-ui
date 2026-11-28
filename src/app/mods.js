@@ -73,10 +73,15 @@ function prepared(raw) {
   return v.mod;
 }
 
-/** One mod's status as plain data: elements stay on the page. */
+/** One mod's status as plain data: elements stay on the page. Each rule
+ *  carries what it SETS, so an author editing a kept mod sees what is there
+ *  now. Without it, "a bit bigger" was drafted blind, and a preview under the
+ *  same id replaced the kept mod with whatever subset the model remembered. */
 const pack = (m) => ({
   id: m.id, label: m.label, where: m.where, preview: m.preview,
-  rules: m.rules.map((r) => ({ target: r.target, state: r.state, ...(r.n ? { matches: r.n } : {}) })),
+  rules: m.rules.map((r) => ({ target: r.target, ...(r.every ? { match: 'all' } : {}), set: r.set,
+                               state: r.state, ...(r.n ? { matches: r.n } : {}),
+                               ...(r.idle ? { idle: r.idle } : {}) })),
 });
 const statusOf = (id) => {
   const m = Engine.status().find((x) => x.id === id);
@@ -107,13 +112,16 @@ export const ModsApp = {
           : `${r.target} not found`));
       const n = m.rules.length;
       const els = bound.reduce((k, r) => k + r.n, 0);
+      // a declaration the page overrides (or already shows) is named, not counted as a change
+      const idle = bound.flatMap((r) => r.idle || []);
+      const quiet = idle.length ? ` · ${idle.join(', ')} change${idle.length === 1 ? 's' : ''} nothing here` : '';
       return {
         tag: m.preview ? 'preview' : lost.length ? `${bound.length}/${n}` : 'on',
         label: m.label,
-        detail: lost.length ? why.join(' · ')
+        detail: (lost.length ? why.join(' · ')
           : `${n} rule${n === 1 ? '' : 's'} on ${els} element${els === 1 ? '' : 's'} · ` +
-            (m.where.path === '*' ? 'whole site' : 'this page'),
-        accent: m.preview ? 'review' : lost.length ? 'warn' : undefined,
+            (m.where.path === '*' ? 'whole site' : 'this page')) + quiet,
+        accent: m.preview ? 'review' : lost.length || idle.length ? 'warn' : undefined,
         el: bound.length ? bound[0].el : undefined,
         removable: true,
         rmTitle: m.preview ? 'Discard this preview — nothing was saved'

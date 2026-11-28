@@ -795,7 +795,7 @@ new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
   var TOOLS = [
     {
       name: "mods",
-      description: "The mods already changing this page (each rule bound, missing or ambiguous), how many change other pages of this site, any stored mod this build refused, and the VOCABULARY a mod is held to: every property it may set, its kind, the words it accepts and its bounds. Call it before drafting. Read-only.",
+      description: `The mods already changing this page, each with its "where" and every rule's target, match and set (bound, missing or ambiguous), how many change other pages of this site, any stored mod this build refused, and the VOCABULARY a mod is held to: every property it may set, its kind, the words it accepts, its bounds, and what each kind looks like. Call it before drafting. Read-only.`,
       input_schema: obj(),
       eager_input_streaming: true
     },
@@ -807,7 +807,7 @@ new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
     },
     {
       name: "mod_preview",
-      description: `Paint a mod on the real page WITHOUT keeping it, replacing any mod with the same id while it is on trial. The document: {"format": 1, "id": "compact-table" (lowercase letters, digits and hyphens, up to 40), "label": "Compact table" (up to 40 characters), "description": optional, up to 160, "where": {"path": "/loads"} ("*" for the whole site; leave it out for this page), "rules": [{"target": "<an address from page, naming exactly ONE element>", "set": {"font-size": "13px", "display": "none"}}]}. A rule names one element unless it says "match": "all"; then it changes EVERY element its target names (up to 2000). Values are refused unless the vocabulary from mods admits them: no url(), var() or anything that reaches outside the value. Returns each rule's binding; a target that matches no element, or several, is not painted, so fix the address rather than widening it. The person keeps or discards the preview with the buttons the chat shows.`,
+      description: `Paint a mod on the real page WITHOUT keeping it, replacing any mod with the same id while it is on trial. The document: {"format": 1, "id": "compact-table" (lowercase letters, digits and hyphens, up to 40), "label": "Compact table" (up to 40 characters), "description": optional, up to 160, "where": {"path": "/loads"} ("*" for the whole site; leave it out for this page), "rules": [{"target": "<an address from page, naming exactly ONE element>", "set": {"font-size": "13px", "display": "none"}}]}. A rule names one element unless it says "match": "all"; then it changes EVERY element its target names (up to 2000). Values are refused unless the vocabulary from mods admits them: no url(), var() or anything that reaches outside the value. Returns each rule's binding; a target that matches no element, or several, is not painted, so fix the address rather than widening it. A rule's "idle" names properties that changed nothing on screen. Previewing under a kept mod's id replaces it: carry its where and every rule it should keep. The person keeps or discards the preview with the buttons the chat shows.`,
       input_schema: obj({ mod: { type: "object", description: "The mod document." } }, ["mod"]),
       eager_input_streaming: true
     },
@@ -874,7 +874,9 @@ You cannot see the page. Before drafting a mod, call \`mods\` (the vocabulary a 
 
 The person can point at elements by pinning them, and \`page\` lists those first, under "pinned". When they say "this" or "these", they most likely mean the pinned elements: use their addresses, and when a pinned element has a "like", that is the selector for every element of its kind.
 
-Draft the smallest mod that does what the person asked, then call \`mod_preview\`. It paints the mod on the real page without keeping it, and returns each rule's binding. A rule that is "missing" or "ambiguous" was not painted: fix its address using one from \`page\`, and never loosen an address just to make it match. Use "match": "all" only for an address meant to name many elements, such as every cell of a table. Previewing again with the same id replaces the mod on trial.
+To change a mod that is already kept, preview it under the same id, with its "where" and every rule it should keep, changed or not: \`mods\` shows what each one sets now, and whatever the preview leaves out is gone once the person keeps it.
+
+Draft the smallest mod that does what the person asked, then call \`mod_preview\`. It paints the mod on the real page without keeping it, and returns each rule's binding. A rule that is "missing" or "ambiguous" was not painted: fix its address using one from \`page\`, and never loosen an address just to make it match. Use "match": "all" only for an address meant to name many elements, such as every cell of a table. Previewing again with the same id replaces the mod on trial. A rule that comes back with "idle" changed nothing on screen for those properties: the page already shows that value, or a stronger rule of its own wins. Do not tell the person they changed.
 
 When the preview binds, tell the person in a sentence or two what changed and where. They keep it or discard it with the Keep and Discard buttons the chat shows under your reply. You cannot keep a mod yourself, so never say that one is saved. When they decide, their next message tells you.
 
@@ -1171,7 +1173,8 @@ Reply in the language the person writes in. Write plain text in short paragraphs
     const bound = rules.filter((r) => r.state === "bound");
     const els = bound.reduce((k, r) => k + (r.matches || 1), 0);
     const lost = rules.length - bound.length;
-    return `${rules.length} rule${rules.length === 1 ? "" : "s"} · ${bound.length} painted on ${els} element${els === 1 ? "" : "s"}` + (lost ? ` · ${lost} found no single element, not painted` : "");
+    const idle = bound.flatMap((r) => r.idle || []);
+    return `${rules.length} rule${rules.length === 1 ? "" : "s"} · ${bound.length} painted on ${els} element${els === 1 ? "" : "s"}` + (lost ? ` · ${lost} found no single element, not painted` : "") + (idle.length ? ` · ${idle.join(", ")} change${idle.length === 1 ? "s" : ""} nothing here` : "");
   }
   var CARD_WORDS = {
     trial: "On the page now. Not kept until you say so.",
@@ -1502,7 +1505,7 @@ Reply in the language the person writes in. Write plain text in short paragraphs
   };
 
   // browser-extension-source/side-panel/side-panel.js
-  var VERSION = "3.8.210";
+  var VERSION = "3.8.211";
   var $2 = (s) => document.querySelector(s);
   var body = document.body;
   var IC = {

@@ -395,6 +395,12 @@ async function check() {
 
 /* ---- the one write path --------------------------------------------- */
 async function run(repairing) {
+  /* the file being written when a write is refused. A blocked run used to
+     say only "failed: Aborted due to security policy", and which file the
+     machine refused had to be worked out from which "wrote" lines were
+     missing. On a managed Chrome it was the FIRST file, which is a different
+     problem (every write is blocked) from a scanner disliking one file. */
+  let writing = '';
   $('apply').disabled = true;
   $('repair').disabled = true;
   try {
@@ -536,12 +542,14 @@ async function run(repairing) {
       status('busy', `Writing ${put} of ${order.length} — ${f}`);
       progress(((files.length + put) / steps) * 100);
       ticking('writing ' + f);
+      writing = f;
       const fh = await into(dir, f, true);
       const w = await fh.createWritable();
       await w.write(texts[f]);
       await w.close();
       log('✓ wrote ' + f, 'good');
     }
+    writing = '';
     /* Written, and NOT reloaded. This used to count down and then call
        reload the extension itself. Fetch, write, and then restart the
        program you just wrote is the complete shape of a downloader, and the
@@ -625,7 +633,7 @@ async function run(repairing) {
     status('good', `v${remote.version} is on disk.`,
       'Reload the extension to run it.');
   } catch (e) {
-    log('failed: ' + e.message, 'err');
+    log('failed: ' + (writing ? `writing ${writing} — ` : '') + e.message, 'err');
     /* A write blocked partway is the case worth naming: the files already
        written are new, the rest are old, and only the manifest decides which
        version the folder claims to be — so the install still runs the old
