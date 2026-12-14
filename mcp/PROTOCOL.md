@@ -73,8 +73,8 @@ the list.
 | `findings` | `[]` | the same, without sweeping |
 | `report` | `[]` | the report text |
 | `clear` | `[]` | `{pins: 0}` |
-| `page` | `[]` | `{url, title, viewport, page, parts:[{address, tag, role?, text?, box, style}], repeats:[{selector, count, example, style}], scanned}` — never a field's value |
-| `mods` | `[]` | `{page, mods:[{id, label, where, preview, rules:[{target, state, matches?}]}], elsewhere, refused, vocabulary}` |
+| `page` | `[]` | `{url, title, viewport, page, pinned, pinnedNote?, parts:[{address, tag, role?, text?, box, style}], repeats:[{selector, count, example, style}], scanned}` — never a field's value |
+| `mods` | `[]` | `{page, mods:[{id, label, where, preview, rules:[{target, set, match?, state, matches?, idle?}]}], elsewhere, refused, vocabulary}` |
 | `mod_preview` | `[doc]` | that mod's status — painted, not kept; refused with every reason if the grammar does not admit it |
 | `mod_save` | `[doc?]` | `{saved, here, status?}` — the doc given, or the one on trial |
 | `mod_discard` | `[]` | `{discarded}` |
@@ -82,7 +82,7 @@ the list.
 | `mods_export` | `[]` | `{file, package, readme}` — every mod kept on this site as a package |
 | `mods_import` | `[package]` | `{imported, replaced, refused}` — refused whole if made for another site |
 
-A mod document is `{format: 1, id, label, description?, where: {path}, rules: [{target, set}]}`.
+A mod document is `{format: 1, id, label, description?, where: {path}, rules: [{target, match?, set}]}`.
 `target` is a selector that must name exactly ONE page element; a rule whose target names
 none (`missing`) or several (`ambiguous`) is not painted. A rule with `"match": "all"` instead
 binds EVERY element its target names, up to 2000 (`too-many` past that, and not painted). `set` maps property names to values,

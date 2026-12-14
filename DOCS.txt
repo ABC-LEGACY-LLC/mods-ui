@@ -1,5 +1,13 @@
 HOW TO USE
   ----------
+  Mods UI ............. open the extension side panel, switch on the inspector
+                        and choose Lists > Mods to import a site package.
+                        Imported mods apply immediately and survive reloads.
+                        Remove one with the cross in its row. Export saves the
+                        site's mods as ZIP with mods.json and a README.
+  Change this page ... optional chat with your own provider API key. It sends
+                        your message and can send page details to that provider.
+                        Check the preview and scope before choosing Keep.
   Alt+Shift+D ......... power on/off (or click ⏻ on the panel)
   Hover ............... live badge for the element under the cursor
   Click ............... SELECT one element (orange, dashed). Its badge freezes

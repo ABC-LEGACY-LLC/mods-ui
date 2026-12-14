@@ -1505,7 +1505,7 @@ Reply in the language the person writes in. Write plain text in short paragraphs
   };
 
   // browser-extension-source/side-panel/side-panel.js
-  var VERSION = "3.8.211";
+  var VERSION = "3.8.212";
   var $2 = (s) => document.querySelector(s);
   var body = document.body;
   var IC = {

@@ -1,7 +1,7 @@
 {
   "name": "debug-overlay",
   "private": true,
-  "description": "Debug Overlay — a screenshot-friendly UI inspector shipped as a browser extension. The shipped version number lives in release.json, not here — build.js owns it.",
+  "description": "Inspect page layouts, audit UI issues and save reversible style changes in your browser. Share mods as ZIP files.",
   "scripts": {
     "check": "node build.js --same && node audit.js && node test.js",
     "ship": "node ship.js",
@@ -13,13 +13,21 @@
     "test": "node test.js",
     "map": "node map.js",
     "compare": "node compare.js",
-    "mcp": "node mcp/"
+    "mcp": "node mcp/",
+    "demo": "node development/demo.js",
+    "test:browser": "node development/browser-test.js"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
-    "jsdom": "^30.0.1"
+    "jsdom": "^30.0.1",
+    "playwright": "1.62.1"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.5.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ABC-LEGACY-LLC/mods-ui.git"
   }
 }

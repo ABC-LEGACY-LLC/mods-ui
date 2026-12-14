@@ -114,6 +114,7 @@ function build(kind) {
 
   const banner = fs.readFileSync(path.join(SRC, 'banner.js'), 'utf8');
   const docs = fs.readFileSync(path.join(ROOT, 'DOCS.txt'), 'utf8').trim();
+  const license = fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8').trim();
 
   /* dist/ holds ONE built gate now, and one that is FROZEN:
 
@@ -166,7 +167,7 @@ function build(kind) {
      block — the manual you got by opening the file you installed — and losing
      it with the wrapper would have cost the one copy a reader meets without
      going to the repo. */
-  const content = `/* Debug Overlay v${version} — the extension gate */\n\n/*\n${docs}\n*/\n\n` +
+  const content = `/* Debug Overlay v${version} — the extension gate */\n\n/*\n${license}\n\n${docs}\n*/\n\n` +
     `(function () {\n  'use strict';\n${banner}\n${bundled}})();\n`;
   fs.writeFileSync(path.join(EXT, 'content.js'), content);
   fs.writeFileSync(path.join(EXT, 'manifest.json'), JSON.stringify({
@@ -701,9 +702,11 @@ function build(kind) {
      The hash is what makes it more than a version string: one version is one
      file (see zipStore), so this is checkable. Download the zip, hash it, and
      compare — if they differ you did not get the build this says you did. */
+  // Keep the publication date stable when CI rebuilds a release on another day.
+  const built = kind === 'same' && cfg.built ? cfg.built : new Date().toISOString().slice(0, 10);
   fs.writeFileSync(path.join(EXT, 'versions.json'), JSON.stringify({
     latest: version,
-    built: new Date().toISOString().slice(0, 10),
+    built,
     zip: 'debug-overlay-extension.zip',
     sha256: require('crypto').createHash('sha256').update(zipBytes).digest('hex'),
     // the upload artefact, named so nobody has to guess which zip goes where
@@ -721,6 +724,7 @@ function build(kind) {
      now leaves the repo exactly as it found it. */
   if (kind !== 'same') {
     cfg.version = version;
+    cfg.built = built;
     fs.writeFileSync(path.join(ROOT, 'release.json'), JSON.stringify(cfg, null, 2) + '\n');
     /* The Labs card shows the version too, and a number kept by hand drifts
        from the one that shipped — the same failure __VERSION__ exists for, one

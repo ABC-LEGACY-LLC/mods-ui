@@ -10,7 +10,7 @@ Nothing to install beyond Node 22 or newer: `node mcp/` runs from a clone
 of the **source repo** — it is not in the extension folder you load into
 Chrome, and it is not in the ZIP. On Windows without Node:
 `winget install OpenJS.NodeJS.LTS`, then `git clone
-https://github.com/ABC-LEGACY-LLC/debug-overlay` (or download the ZIP of
+https://github.com/ABC-LEGACY-LLC/mods-ui` (or download the ZIP of
 the repo and use its `mcp/`).
 
 No Node at all, and an AI that can write code? The wire is small and
@@ -23,13 +23,13 @@ valid server. The first one was PowerShell.
 (not necessarily this repo):
 
 ```bash
-claude mcp add debug-overlay -- node /path/to/debug-overlay/mcp/
+claude mcp add debug-overlay -- node /path/to/mods-ui/mcp/
 ```
 
 or in that project's `.mcp.json`:
 
 ```json
-{ "mcpServers": { "debug-overlay": { "command": "node", "args": ["/path/to/debug-overlay/mcp/"] } } }
+{ "mcpServers": { "debug-overlay": { "command": "node", "args": ["/path/to/mods-ui/mcp/"] } } }
 ```
 
 Optional environment: `DEBUG_OVERLAY_PORT` (default `8787`) and
@@ -80,6 +80,15 @@ session to cross into another's.
 | `audit`, `findings` | ⌕, awaited; and the last result |
 | `report` | the text ⧉ copies — the deliverable |
 | `clear` | ✕ |
+| `page`, `mods` | read the rendered page model, saved rules, preview state and accepted property vocabulary |
+| `mod_preview`, `mod_discard` | try a style change or cancel the trial |
+| `mod_save`, `mod_remove` | persist a document or remove one by ID |
+| `mods_export`, `mods_import` | read a site package or import its accepted documents |
+
+An MCP client can persist changes. Ask before saving, removing or importing.
+When editing a saved ID, preserve its full scope and every rule you want to keep.
+Review missing, ambiguous and idle results with the user. Disconnect before
+changing to a sensitive tab. See [data handling](../SECURITY.md).
 
 The gestures name no tool. `drag` with the lasso armed pins a box; `point`
 with paint armed probes a pixel; a tool shipped tomorrow is driven the day

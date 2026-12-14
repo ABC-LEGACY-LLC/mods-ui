@@ -435,6 +435,9 @@ console.log('\nONE GATE, AND ONE THAT IS FROZEN');
       fs.existsSync(storePath), 'there is nothing to upload');
     const store = AdmZipless(fs.readFileSync(storePath));
     const side = AdmZipless(fs.readFileSync(path.join(extDir, 'debug-overlay-extension.zip')));
+    const license = fs.readFileSync(path.join(__dirname, 'LICENSE'), 'utf8').trim();
+    ok('both packages include the project license in the installed script',
+      [store, side].every((pkg) => pkg['content.js']?.includes(Buffer.from(license))));
     for (const same of ['content.js', 'side-panel.js']) {
       ok(`both channels carry the SAME ${same}, byte for byte`,
         !!store[same] && !!side[same] && store[same].equals(side[same]),
@@ -533,6 +536,8 @@ console.log('\nONE GATE, AND ONE THAT IS FROZEN');
     const v = fs.existsSync(vf) ? JSON.parse(fs.readFileSync(vf, 'utf8')) : null;
     ok('the published build is stated where a person can read it',
       !!v && v.latest === cfgNow.version, v ? `${v.latest} vs ${cfgNow.version}` : 'no versions.json');
+    ok('rebuilding an existing version keeps its release date',
+      !!v && v.built === cfgNow.built && /^\d{4}-\d{2}-\d{2}$/.test(v.built));
     ok('…and it names the store upload too, so nobody guesses which zip goes where',
       !!v && v.storeZip === 'debug-overlay-store.zip' &&
       v.storeSha256 === require('crypto').createHash('sha256')

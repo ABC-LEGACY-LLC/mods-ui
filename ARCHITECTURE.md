@@ -1,6 +1,35 @@
-# Debug Overlay — the architecture, as it actually is
+# Mods UI — Debug Overlay architecture
 
-This is the reference the map command prints from. Where a claim here can be
+## How a page change travels
+
+```mermaid
+flowchart TD
+    Panel[Side panel] -->|Port| Bridge[Content script bridge]
+    Bar[On-page bar] --> Controller
+    Bridge --> Controller[Controller and ModsApp]
+    Chat[Optional provider chat] -->|Read or preview| Commands[Page commands]
+    MCP[MCP client] -->|Local server and extension worker| Commands
+    Commands --> Controller
+    Commands --> Model[Page model and reports]
+    Controller --> Validate[Document and property validation]
+    Validate -->|Preview| Engine[Style engine]
+    Validate -->|Keep or import| Store[Origin-scoped mod store]
+    Store -->|Matching pathname| Engine
+    Engine --> DOM[Stamped elements and stylesheet]
+    DOM --> Model
+```
+
+The [content script](src/boot.js) initializes storage, the page UI, the panel bridge
+and the command handlers. It loads saved mods before restoring inspector power.
+The [side panel](browser-extension-source/side-panel/side-panel.js) follows the active
+tab. The [MCP server](mcp/index.js) is a separate Node process. The optional chat
+runs in the extension panel and contacts the selected provider directly.
+
+The [page model](src/app/page-model.js) reports a bounded selection of rendered parts,
+repeated components and visible pins, with computed styles and short text.
+A report and a model can contain sensitive data. Review [the privacy boundaries](SECURITY.md).
+
+The remaining sections describe the inspector and mod internals. Where a claim here can be
 derived from the code, it is — `hooks.js` holds the one definition, and
 `audit.js` (which enforces), `map.js` (which prints) and this document all
 stand on it. The tables below were written by hand twice before that and were
@@ -446,7 +475,7 @@ trigger enforces itself.
 | `services/` | the four collectors — `badge/`, `findings/`, `report/`, `settings/` — never edited when a component is added |
 | `ui/` | the panel machinery: bar, popover, controls, renderer, placement, styles, dom |
 | `core/`, `app/` | glue — state, config, utils, geometry, the registry; interactions, controller, boot |
-| `mods/` | the layer that WRITES the page: grammar, document, engine, store. Stands on core alone and is reached only through `app/mods.js` |
+| `mods/` | the layer that WRITES the page: grammar, document, engine, store. Imports core and is reached from the app layer |
 
 `src/` is real ES modules: execution order is the import graph, `boot.js` is
 the entry, and `build.js` (esbuild) generates `src/manifest.js` — side-effect
@@ -475,14 +504,27 @@ layers hold one-way; every hook in `HOOKS` has a consumer in core.
 
 ## The layer that writes
 
-Every surface above describes the page. `src/mods/` changes it. A mod is a
-document held to a closed grammar (`mods/grammar.js`), bound to the page by
-ADDRESS (exactly one element, or the rule is `missing`/`ambiguous` and not
-painted), and painted through a stamp the engine owns, so no text from a mod
-becomes a selector. Kept mods are painted on every visit, with the overlay on
-or off, and the bar's MOD chip says so. `app/mods.js` is the single door the
-chip, the Mods list and the AI's `mod_*` commands go through. CLAUDE.md's "The
-layer that writes" section has the rules.
+[ModsApp](src/app/mods.js) coordinates the list, chip, chat decisions and remote commands.
+[ModsShare](src/app/mods-share.js) handles file selection, download and import.
+The [document validator](src/mods/doc.js) checks one complete document against the
+[property grammar](src/mods/grammar.js). An invalid property refuses that document.
+The [package reader](src/mods/pack.js) rejects an origin mismatch before importing
+anything. A package for the correct origin can contain both accepted and refused documents.
+
+The [engine](src/mods/engine.js) looks up each selector against the page. A normal
+rule binds one element. Missing or ambiguous rules remain visible in the list without
+painting. An explicit `match: "all"` opts into multiple matches up to the configured
+limit. The engine stamps bound elements, writes a stylesheet using its own tokens and
+watches child-list mutations to rebind after replacements. Changes to attributes alone
+do not trigger that observer.
+
+A preview temporarily replaces any saved mod with the same ID. It can report idle
+declarations by comparing computed values on the first matched element before and
+after painting, skipping measurements during transitions and animations. Discard
+restores the saved set. Keeping replaces the entire document at its existing priority.
+[ModStore](src/mods/store.js) revalidates stored documents on read and preserves
+refused entries for inspection. Scope uses origin and pathname, excluding query and hash.
+See the [sample document](development/demo-mod.json) and [browser test](docs/verification.md).
 
 ## Who drafts a mod — the chat, on the person's key
 

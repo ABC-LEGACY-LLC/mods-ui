@@ -1,8 +1,9 @@
 {
-  "name": "Debug Overlay — AI-friendly UI inspector",
-  "version": "3.8.211",
-  "description": "Pluggable, screenshot-friendly UI debug overlay. Power switch plus independent tools (measure, grid, contrast). Pin elements, read exact values off the screenshot, copy a structured report for an AI chat.",
+  "name": "Mods UI — Debug Overlay",
+  "version": "3.8.212",
+  "built": "2026-12-14",
+  "description": "Inspect page layouts, audit UI issues and save reversible style changes in your browser. Share mods as ZIP files.",
   "author": "Alonur",
-  "repoUrl": "https://github.com/ABC-LEGACY-LLC/debug-overlay",
-  "rawBase": "https://raw.githubusercontent.com/ABC-LEGACY-LLC/debug-overlay/main/dist/browser-extension"
+  "repoUrl": "https://github.com/ABC-LEGACY-LLC/mods-ui",
+  "rawBase": "https://raw.githubusercontent.com/ABC-LEGACY-LLC/mods-ui/main/dist/browser-extension"
 }

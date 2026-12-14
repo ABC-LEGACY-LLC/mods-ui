@@ -1,8 +1,38 @@
-/* Debug Overlay v3.8.211 — the extension gate */
+/* Debug Overlay v3.8.212 — the extension gate */
 
 /*
+MIT License
+
+Copyright (c) 2026 ABC LEGACY LLC
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 HOW TO USE
   ----------
+  Mods UI ............. open the extension side panel, switch on the inspector
+                        and choose Lists > Mods to import a site package.
+                        Imported mods apply immediately and survive reloads.
+                        Remove one with the cross in its row. Export saves the
+                        site's mods as ZIP with mods.json and a README.
+  Change this page ... optional chat with your own provider API key. It sends
+                        your message and can send page details to that provider.
+                        Check the preview and scope before choosing Keep.
   Alt+Shift+D ......... power on/off (or click ⏻ on the panel)
   Hover ............... live badge for the element under the cursor
   Click ............... SELECT one element (orange, dashed). Its badge freezes
@@ -502,16 +532,16 @@ HOW TO USE
     // manifest that ships it, and an overlay that cannot say which version it
     // is makes a stale install look exactly like a current one — which is the
     // failure this project has already had once, from the other end.
-    VERSION: "3.8.211",
+    VERSION: "3.8.212",
     // Substituted like VERSION, from release.json: the MANIFEST the extension
     // publishes, which is the one file that moves with every release. It was
     // the userscript's meta header until that gate was withdrawn — and that
     // file is frozen now, so asking it would have meant "newest = 3.8.174"
     // for ever, with nothing reporting the mistake.
-    VERSION_URL: "https://raw.githubusercontent.com/ABC-LEGACY-LLC/debug-overlay/main/dist/browser-extension/manifest.json",
+    VERSION_URL: "https://raw.githubusercontent.com/ABC-LEGACY-LLC/mods-ui/main/dist/browser-extension/manifest.json",
     // Where a PERSON reads what to do, as opposed to where the worker fetches
     // bytes from. Not the same question, so not the same URL.
-    REPO_URL: "https://github.com/ABC-LEGACY-LLC/debug-overlay",
+    REPO_URL: "https://github.com/ABC-LEGACY-LLC/mods-ui",
     // daily automatic floor; the manual "check now" row ignores it
     UPDATE: { EVERY: 864e5, BOOT_DELAY: 4e3 },
     Z: 2147483647,

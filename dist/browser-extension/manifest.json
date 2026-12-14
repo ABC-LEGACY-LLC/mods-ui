@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Debug Overlay — AI-friendly UI inspector",
-  "version": "3.8.211",
-  "description": "Pluggable, screenshot-friendly UI debug overlay. Power switch plus independent tools (measure, grid, contrast). Pin elements, read exact values off the screenshot, copy a structured report for an AI chat.",
+  "name": "Mods UI — Debug Overlay",
+  "version": "3.8.212",
+  "description": "Inspect page layouts, audit UI issues and save reversible style changes in your browser. Share mods as ZIP files.",
   "content_scripts": [
     {
       "matches": [
@@ -25,7 +25,7 @@
     "open_in_tab": true
   },
   "action": {
-    "default_title": "Debug Overlay — AI-friendly UI inspector — open the side panel",
+    "default_title": "Mods UI — Debug Overlay — open the side panel",
     "default_icon": {
       "16": "icon16.png",
       "32": "icon32.png",

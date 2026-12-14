@@ -2,13 +2,13 @@
   "labs": 1,
   "export": {
     "id": "debug-overlay",
-    "name": "Debug Overlay",
-    "tagline": "Inspect any web page in place — read exact sizes, spacing, contrast and accessibility off the rendered result, then copy the findings as a report.",
+    "name": "Mods UI — Debug Overlay",
+    "tagline": "Inspect page layouts, audit UI issues and save reversible style changes in your browser. Share mods as ZIP files.",
     "kind": "service",
     "category": "tool",
     "surfaces": {
       "extension": {
-        "url": "https://raw.githubusercontent.com/ABC-LEGACY-LLC/debug-overlay/main/dist/browser-extension/debug-overlay-extension.zip",
+        "url": "https://raw.githubusercontent.com/ABC-LEGACY-LLC/mods-ui/main/dist/browser-extension/debug-overlay-extension.zip",
         "host": "chrome"
       }
     },
@@ -19,7 +19,7 @@
       "performance",
       "debugging"
     ],
-    "version": "3.8.211",
+    "version": "3.8.212",
     "requires": [
       "Chrome or Edge",
       "Developer mode switched on",
@@ -28,8 +28,8 @@
     "status": "beta",
     "started": "2026-08-09",
     "links": {
-      "docs": "https://github.com/ABC-LEGACY-LLC/debug-overlay#readme",
-      "feedback": "https://github.com/ABC-LEGACY-LLC/debug-overlay/issues"
+      "docs": "https://github.com/ABC-LEGACY-LLC/mods-ui#readme",
+      "feedback": "https://github.com/ABC-LEGACY-LLC/mods-ui/issues"
     }
   }
 }

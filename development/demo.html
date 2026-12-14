@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reading queue · Mods UI demo</title>
+  <style>
+    * { box-sizing: border-box }
+    body { font: 16px/1.5 system-ui, sans-serif; background: #f0f3f5; color: #242f3d; margin: 0 }
+    main { width: min(94%, 680px); margin: clamp(24px, 6vh, 60px) auto }
+    header, .toolbar, .item { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+    header { font-size: 13px; letter-spacing: 1px; margin-bottom: 20px; font-weight: 650 }
+    header span { border-left: 6px solid #82c91e; padding-left: 10px }
+    a { color: #145576 }
+    #queue { background: white; border: 1px solid #d5dce2; padding: 18px; font: 14px/1.45 Arial, sans-serif }
+    h1 { font-size: 21px; margin: 0 }
+    .toolbar { padding: 6px 6px 16px }
+    .item { padding: 7px 6px; border-top: 1px solid #d5dce2 }
+    .item p { margin: 2px 0 0; color: #868c95; font-size: 12px }
+    .tag { color: #687485; background: #edf0f3; font-size: 12px; padding: 2px 5px; white-space: nowrap }
+    button { cursor: pointer; font: inherit; border: 1px solid #b0b7bc; background: white; padding: 4px 8px; color: #3a434c; flex-shrink: 0 }
+    button:disabled { display: none }
+    h2 { font-size: 18px; margin: 24px 0 8px }
+    ol { padding-left: 22px; margin: 0 }
+    li { margin: 6px 0 }
+    @media (max-width: 480px) { .item, .toolbar { flex-wrap: wrap } }
+  </style>
+</head>
+<body>
+  <main>
+    <header><span>MODS UI</span>LOCAL DEMO</header>
+    <section id="queue" aria-label="Sample reading queue">
+      <div class="toolbar">
+        <h1>Reading queue</h1>
+        <button id="add">+ Add article</button>
+      </div>
+      <article class="item"><div><strong>Designing for the keyboard</strong><p>Interaction design · 7 min</p></div><span class="tag">To read</span></article>
+      <article class="item"><div><strong>Choosing a type scale</strong><p>Typography · 5 min</p></div><span class="tag">Reading</span></article>
+      <article class="item"><div><strong>Measuring layout shifts</strong><p>Performance · 9 min</p></div><span class="tag">To read</span></article>
+    </section>
+    <h2>Try a local restyle</h2>
+    <ol>
+      <li><a href="/mods.json" download>Download the sample mod</a> before switching on the inspector.</li>
+      <li>Open the extension side panel. Turn on the inspector and choose <b>Lists → Mods → Import a mods package</b>. Select <b>mods.json</b>.</li>
+      <li>Turn the inspector off. Add an article, reload the page or visit <a href="/other">the same list at another path</a>. Only the home page uses the mod.</li>
+      <li>Return to <a href="/">the home page</a>. Switch the inspector on and remove <b>Evening reader</b> under <b>Mods</b> to restore the original style.</li>
+    </ol>
+  </main>
+  <script>
+    document.querySelector('#add').onclick = function () {
+      const row = document.createElement('article');
+      row.className = 'item';
+      row.innerHTML = '<div><strong>Testing a dynamic list</strong><p>Engineering · 4 min</p></div><span class="tag">To read</span>';
+      document.getElementById('queue').append(row);
+      this.disabled = true;
+    };
+  </script>
+</body>
+</html>

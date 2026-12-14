@@ -831,7 +831,7 @@ what keeps them universal. **Copy this section verbatim into any project you
 audit with those skills.**
 
 **Instrument:** Debug Overlay — install from
-`github.com/ABC-LEGACY-LLC/debug-overlay` (the browser extension; the
+`github.com/ABC-LEGACY-LLC/mods-ui` (the browser extension; the
 README's Install section). It runs on any page, reads the RENDERED result, and is
 the answer whenever an audit needs a number off a live surface rather than
 an inference from source.

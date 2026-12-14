@@ -1,0 +1,59 @@
+name: Verify extension
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.x'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run check
+      - name: Compare release artifacts with a fresh build
+        if: github.ref_type == 'tag'
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./release.json').version")"
+          git diff --exit-code --stat -- dist/browser-extension/
+          test -z "$(git status --porcelain -- dist/browser-extension/)"
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'ABC-LEGACY-LLC/mods-ui'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Publish the verified archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: dist/browser-extension
+        run: |
+          sha256sum debug-overlay-extension.zip debug-overlay-store.zip > SHA256SUMS
+          awk -v version="${GITHUB_REF_NAME#v}" '
+            /^## / { if (printing) exit; printing = ($2 == version); next }
+            printing { print }
+          ' ../../abc-labs/CHANGELOG.md > notes.md
+          test -s notes.md
+          printf '\nInstall **debug-overlay-extension.zip** using the [setup guide](https://github.com/%s/blob/%s/README.md#install). The store ZIP is for maintainers.\n' "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" >> notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Mods UI $GITHUB_REF_NAME" \
+            --notes-file notes.md debug-overlay-extension.zip debug-overlay-store.zip versions.json SHA256SUMS

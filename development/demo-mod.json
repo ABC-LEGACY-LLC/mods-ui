@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "id": "evening-reader",
+  "label": "Evening reader",
+  "description": "Give the reading queue a dark background, larger type and more space between entries.",
+  "where": { "path": "/" },
+  "rules": [
+    { "target": "#queue", "set": {
+      "color": "#f8fbff", "background-color": "#152332", "border-color": "#152332",
+      "padding": "26px", "border-radius": "18px", "font-size": "18px"
+    } },
+    { "target": "#queue h1", "set": { "font-size": "26px", "letter-spacing": "-0.6px" } },
+    { "target": "#add", "set": {
+      "background-color": "#c0f576", "color": "#142b24", "font-size": "15px",
+      "font-weight": "bold", "border-style": "none", "border-radius": "10px", "padding": "10px 14px"
+    } },
+    { "target": "#queue .item", "match": "all", "set": { "padding": "16px 6px", "border-color": "#364858" } },
+    { "target": "#queue .item p", "match": "all", "set": { "color": "#afc3d6", "font-size": "15px", "margin-top": "4px" } },
+    { "target": "#queue .tag", "match": "all", "set": {
+      "color": "#c0f576", "background-color": "#263e3c", "border-radius": "16px", "font-size": "14px", "padding": "4px 12px"
+    } }
+  ]
+}

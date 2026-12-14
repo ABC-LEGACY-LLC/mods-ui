@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.8.212 — 2026-12-14
+
+- Install **Mods UI — Debug Overlay** from the renamed `ABC-LEGACY-LLC/mods-ui` repository. The updater, side panel and Labs links use the new address. Keep the existing install folder when updating.
+- Try the reading queue demo with `npm run demo`. Import the included Evening reader style, check new rows, export a ZIP and remove the mod. No provider key is needed.
+- When editing an existing mod, the chat and MCP client can read all of its current declarations and match modes. A preview flags unchanged properties on the first matched element when the measurement is stable.
+- The updater now identifies the file involved in a refused write. No new browser permissions were added.
+- Both ZIPs carry the MIT license. The release checks rebuild the extension, compare the artifacts and exercise the panel and content script in Chromium.
+
+## 3.8.211 — 2026-11-28
+
+- Prepared the mod editing, preview diagnostics and updater messages included in 3.8.212. This intermediate development build was not separately published.
+
+## 3.8.203–3.8.210 — 2026-11-19 to 2026-11-20
+
+- Added local site mods, a restricted style grammar, repeated targets and portable packages.
+- Added a page model, pin-aware side panel chat and preview controls using an OpenAI or Anthropic API key.
+- Updated element addresses and requested extension storage for consistent settings across sites.
+
 ## 3.8.202 — 2026-09-21
 
 - **The bar stops being a second copy of the side panel.** Five of the side

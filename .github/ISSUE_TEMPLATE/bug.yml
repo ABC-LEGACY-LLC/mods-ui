@@ -1,0 +1,28 @@
+name: Bug report
+description: Reproduce a problem on a sample page
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: "For security concerns use [private reporting](https://github.com/ABC-LEGACY-LLC/mods-ui/security/advisories/new). Omit keys, tokens, private URLs and personal information."
+  - type: input
+    id: environment
+    attributes:
+      label: Extension version, browser, OS and installation method
+      placeholder: "3.8.212, Chromium 151, Linux, unpacked ZIP"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Use the local reading queue or a minimal page with fictional data when possible.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and actual results
+      description: Include any relevant message and whether the problem survives a reload.
+    validations:
+      required: true

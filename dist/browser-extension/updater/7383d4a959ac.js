@@ -10,7 +10,7 @@
 // torn folder (an interrupted update, or an old updater that wrote a new
 // manifest without the files it names).
 'use strict';
-const BASE = 'https://raw.githubusercontent.com/ABC-LEGACY-LLC/debug-overlay/main/dist/browser-extension';
+const BASE = 'https://raw.githubusercontent.com/ABC-LEGACY-LLC/mods-ui/main/dist/browser-extension';
 // the FALLBACK list — the set this build shipped with. The live list comes
 // from the repo's files.json at write time, because the set can change
 // between versions (the side panel arrived in one): an updater writing the new
